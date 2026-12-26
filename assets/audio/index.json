@@ -1,0 +1,421 @@
+{
+ "rate": 22050,
+ "engines": {
+  "bmw": [
+   {
+    "ref": 788.5,
+    "file": "engine/bmw-789.wav",
+    "samples": 46982
+   },
+   {
+    "ref": 941.6,
+    "file": "engine/bmw-942.wav",
+    "samples": 25291
+   },
+   {
+    "ref": 1205.6,
+    "file": "engine/bmw-1206.wav",
+    "samples": 26337
+   },
+   {
+    "ref": 1519.2,
+    "file": "engine/bmw-1519.wav",
+    "samples": 26126
+   },
+   {
+    "ref": 2185.4,
+    "file": "engine/bmw-2185.wav",
+    "samples": 26637
+   },
+   {
+    "ref": 2641.6,
+    "file": "engine/bmw-2642.wav",
+    "samples": 31052
+   },
+   {
+    "ref": 3103.7,
+    "file": "engine/bmw-3104.wav",
+    "samples": 30691
+   },
+   {
+    "ref": 4092.2,
+    "file": "engine/bmw-4092.wav",
+    "samples": 21984
+   },
+   {
+    "ref": 5123.1,
+    "file": "engine/bmw-5123.wav",
+    "samples": 30989
+   }
+  ],
+  "boxer": [
+   {
+    "ref": 986.2,
+    "file": "engine/boxer-986.wav",
+    "samples": 30856
+   },
+   {
+    "ref": 1125.6,
+    "file": "engine/boxer-1126.wav",
+    "samples": 27034
+   },
+   {
+    "ref": 1411.9,
+    "file": "engine/boxer-1412.wav",
+    "samples": 30923
+   },
+   {
+    "ref": 1827,
+    "file": "engine/boxer-1827.wav",
+    "samples": 35484
+   },
+   {
+    "ref": 2232.3,
+    "file": "engine/boxer-2232.wav",
+    "samples": 26669
+   },
+   {
+    "ref": 2503.4,
+    "file": "engine/boxer-2503.wav",
+    "samples": 26424
+   }
+  ],
+  "diesel8": [
+   {
+    "ref": 609.5,
+    "file": "engine/diesel8-610.wav",
+    "samples": 47756
+   },
+   {
+    "ref": 713.9,
+    "file": "engine/diesel8-714.wav",
+    "samples": 29651
+   },
+   {
+    "ref": 1022.4,
+    "file": "engine/diesel8-1022.wav",
+    "samples": 25880
+   },
+   {
+    "ref": 1432,
+    "file": "engine/diesel8-1432.wav",
+    "samples": 25868
+   }
+  ],
+  "fwd": [
+   {
+    "ref": 986,
+    "file": "engine/fwd-986.wav",
+    "samples": 42937
+   },
+   {
+    "ref": 1245.8,
+    "file": "engine/fwd-1246.wav",
+    "samples": 44602
+   },
+   {
+    "ref": 1667.8,
+    "file": "engine/fwd-1668.wav",
+    "samples": 26971
+   },
+   {
+    "ref": 2192.2,
+    "file": "engine/fwd-2192.wav",
+    "samples": 26554
+   },
+   {
+    "ref": 2860,
+    "file": "engine/fwd-2860.wav",
+    "samples": 39782
+   },
+   {
+    "ref": 4276.6,
+    "file": "engine/fwd-4277.wav",
+    "samples": 30936
+   }
+  ],
+  "jawa": [
+   {
+    "ref": 1357.6,
+    "file": "engine/jawa-1358.wav",
+    "samples": 26312
+   },
+   {
+    "ref": 1693.1,
+    "file": "engine/jawa-1693.wav",
+    "samples": 25787
+   },
+   {
+    "ref": 1859.8,
+    "file": "engine/jawa-1860.wav",
+    "samples": 25610
+   },
+   {
+    "ref": 2934.7,
+    "file": "engine/jawa-2935.wav",
+    "samples": 27048
+   }
+  ],
+  "jz": [
+   {
+    "ref": 681.3,
+    "file": "engine/jz-681.wav",
+    "samples": 27188
+   },
+   {
+    "ref": 906.4,
+    "file": "engine/jz-906.wav",
+    "samples": 35029
+   },
+   {
+    "ref": 1029.7,
+    "file": "engine/jz-1030.wav",
+    "samples": 30835
+   },
+   {
+    "ref": 1309.1,
+    "file": "engine/jz-1309.wav",
+    "samples": 44468
+   },
+   {
+    "ref": 1565.4,
+    "file": "engine/jz-1565.wav",
+    "samples": 30426
+   },
+   {
+    "ref": 1874.3,
+    "file": "engine/jz-1874.wav",
+    "samples": 26823
+   },
+   {
+    "ref": 2443.9,
+    "file": "engine/jz-2444.wav",
+    "samples": 25985
+   },
+   {
+    "ref": 4092.2,
+    "file": "engine/jz-4092.wav",
+    "samples": 21984
+   },
+   {
+    "ref": 5123.1,
+    "file": "engine/jz-5123.wav",
+    "samples": 30989
+   }
+  ],
+  "oka": [
+   {
+    "ref": 962.4,
+    "file": "engine/oka-962.wav",
+    "samples": 35742
+   },
+   {
+    "ref": 1039.4,
+    "file": "engine/oka-1039.wav",
+    "samples": 35639
+   },
+   {
+    "ref": 1368.5,
+    "file": "engine/oka-1369.wav",
+    "samples": 26103
+   },
+   {
+    "ref": 1856.8,
+    "file": "engine/oka-1857.wav",
+    "samples": 28501
+   },
+   {
+    "ref": 2288.6,
+    "file": "engine/oka-2289.wav",
+    "samples": 26592
+   },
+   {
+    "ref": 2634.1,
+    "file": "engine/oka-2634.wav",
+    "samples": 26620
+   }
+  ],
+  "tractor": [
+   {
+    "ref": 489,
+    "file": "engine/tractor-489.wav",
+    "samples": 48699
+   },
+   {
+    "ref": 685.8,
+    "file": "engine/tractor-686.wav",
+    "samples": 27008
+   },
+   {
+    "ref": 935.7,
+    "file": "engine/tractor-936.wav",
+    "samples": 25450
+   },
+   {
+    "ref": 1199.8,
+    "file": "engine/tractor-1200.wav",
+    "samples": 26465
+   },
+   {
+    "ref": 1356,
+    "file": "engine/tractor-1356.wav",
+    "samples": 27318
+   }
+  ],
+  "uaz": [
+   {
+    "ref": 634.3,
+    "file": "engine/uaz-634.wav",
+    "samples": 45887
+   },
+   {
+    "ref": 916.2,
+    "file": "engine/uaz-916.wav",
+    "samples": 34655
+   },
+   {
+    "ref": 1272.4,
+    "file": "engine/uaz-1272.wav",
+    "samples": 39510
+   },
+   {
+    "ref": 1538,
+    "file": "engine/uaz-1538.wav",
+    "samples": 25806
+   },
+   {
+    "ref": 1878.7,
+    "file": "engine/uaz-1879.wav",
+    "samples": 26760
+   },
+   {
+    "ref": 2380.6,
+    "file": "engine/uaz-2381.wav",
+    "samples": 26676
+   },
+   {
+    "ref": 3292,
+    "file": "engine/uaz-3292.wav",
+    "samples": 28936
+   }
+  ],
+  "uzam": [
+   {
+    "ref": 1051.1,
+    "file": "engine/uzam-1051.wav",
+    "samples": 45314
+   },
+   {
+    "ref": 1534.1,
+    "file": "engine/uzam-1534.wav",
+    "samples": 25871
+   },
+   {
+    "ref": 1938.7,
+    "file": "engine/uzam-1939.wav",
+    "samples": 25931
+   },
+   {
+    "ref": 2605.9,
+    "file": "engine/uzam-2606.wav",
+    "samples": 35539
+   },
+   {
+    "ref": 2860,
+    "file": "engine/uzam-2860.wav",
+    "samples": 39782
+   }
+  ],
+  "v8": [
+   {
+    "ref": 801.6,
+    "file": "engine/v8-802.wav",
+    "samples": 36309
+   },
+   {
+    "ref": 948.8,
+    "file": "engine/v8-949.wav",
+    "samples": 25100
+   },
+   {
+    "ref": 1354.1,
+    "file": "engine/v8-1354.wav",
+    "samples": 29310
+   },
+   {
+    "ref": 2029.4,
+    "file": "engine/v8-2029.wav",
+    "samples": 26076
+   }
+  ],
+  "vaz": [
+   {
+    "ref": 717.1,
+    "file": "engine/vaz-717.wav",
+    "samples": 44279
+   },
+   {
+    "ref": 1051.8,
+    "file": "engine/vaz-1052.wav",
+    "samples": 27672
+   },
+   {
+    "ref": 1435.1,
+    "file": "engine/vaz-1435.wav",
+    "samples": 25813
+   },
+   {
+    "ref": 1904.9,
+    "file": "engine/vaz-1905.wav",
+    "samples": 26392
+   },
+   {
+    "ref": 2383.5,
+    "file": "engine/vaz-2384.wav",
+    "samples": 26643
+   },
+   {
+    "ref": 2827.2,
+    "file": "engine/vaz-2827.wav",
+    "samples": 26206
+   },
+   {
+    "ref": 3145.6,
+    "file": "engine/vaz-3146.wav",
+    "samples": 28600
+   }
+  ]
+ },
+ "shots": {
+  "start": {
+   "file": "shot/start.wav",
+   "samples": 29767
+  },
+  "dstart": {
+   "file": "shot/dstart.wav",
+   "samples": 36382
+  },
+  "kick": {
+   "file": "shot/kick.wav",
+   "samples": 23152
+  }
+ },
+ "rings": {
+  "horn": {
+   "file": "ring/horn.wav",
+   "samples": 15144
+  },
+  "vhorn": {
+   "file": "ring/vhorn.wav",
+   "samples": 12088
+  },
+  "bhorn": {
+   "file": "ring/bhorn.wav",
+   "samples": 14612
+  },
+  "gravel": {
+   "file": "ring/gravel.wav",
+   "samples": 134295
+  }
+ }
+}

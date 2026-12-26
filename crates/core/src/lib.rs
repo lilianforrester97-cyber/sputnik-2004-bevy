@@ -2,4 +2,7 @@
 pub mod data;
 pub mod kit;
 pub mod land;
+pub mod map;
 pub mod road;
+pub mod vec;
+pub mod vehicle;

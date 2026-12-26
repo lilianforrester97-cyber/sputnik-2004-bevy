@@ -1,0 +1,77 @@
+name: Сборка
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+# новая правка отменяет прошлую сборку, чтобы не тратить минуты
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # быстрый ответ: собирается ли, сходится ли с игрой, и кадры программной видеокартой
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Библиотеки
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libasound2-dev libudev-dev libx11-dev libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 mesa-vulkan-drivers xvfb
+          rustup update stable --no-self-update && rustup default stable && rustc --version
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: linux-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: linux-
+      - name: Сборка
+        run: cargo build --profile play -p sputnik
+      - name: Сверка с браузерной игрой
+        run: cargo test --profile play -p sputnik_core
+      - name: Кадры
+        run: bash tools/shots.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 7
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            crates
+            game
+            tools
+      - name: Rust
+        run: rustup update stable --no-self-update && rustup default stable && rustc --version
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: windows-
+      - name: Сборка
+        run: cargo build --profile play -p sputnik
+      - name: Программа запускается
+        run: |
+          mkdir -p out && cp target/play/sputnik.exe out/
+          code=0; echo | out/sputnik.exe --assets nowhere > start.txt 2>&1 || code=$?
+          cat start.txt; test $code -eq 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sputnik-windows
+          path: out
+          retention-days: 14

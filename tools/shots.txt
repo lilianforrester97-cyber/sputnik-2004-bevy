@@ -1,0 +1,3 @@
+start --radius 400
+ezda --radius 400 --drive 9
+kapot --radius 300 --place pass:300 --drive 4 --view hood

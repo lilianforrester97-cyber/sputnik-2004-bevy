@@ -1,19 +1,24 @@
-//! Просмотрщик запечённого мира «Спутник 2004» и точка входа будущей игры.
-//! Показывает карту, предметы и BMW на тракте, летать мышью и WASD. Своих шейдеров, неба и физики здесь ещё нет.
+//! «Спутник 2004» на Bevy: сборка приложения. Физика и карта лежат в sputnik_core, здесь то, что видно и чем управляют.
 //!
-//! cargo run -p sputnik -- [--radius 900] [--assets папка] [--size 1280x720] [--novsync] [--shot кадр.png]
+//! cargo run -p sputnik -- [--radius 900] [--assets папка] [--size 1280x720] [--novsync] [--shot кадр.png] [--place trakt:2300] [--drive 6] [--view far]
 //! radius: сколько метров вокруг старта заселять предметами; shot: снять кадр и выйти.
+mod camera;
 mod car;
+mod drive;
 mod props;
 
 use bevy::{
-    camera_controller::free_camera::{FreeCamera, FreeCameraPlugin},
+    camera::visibility::NoCpuCulling,
+    core_pipeline::prepass::DepthPrepass,
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     gltf::GltfPlugin,
     light::CascadeShadowConfigBuilder,
-    mesh::{MeshVertexAttribute, VertexFormat},
+    mesh::{MeshCompressionArgs, MeshVertexAttribute, VertexFormat},
     prelude::*,
-    render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
+    render::{
+        occlusion_culling::OcclusionCulling,
+        view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
+    },
     window::PresentMode,
 };
 use sputnik_core::{
@@ -34,7 +39,16 @@ pub const ATTRIBUTE_AE: MeshVertexAttribute = MeshVertexAttribute::new("SputnikA
 /// `_AF` у водопадов: поперёк, вдоль, доля пути вниз, крутизна.
 pub const ATTRIBUTE_AF: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAf", 770_204_006, VertexFormat::Float32x4);
 
-const HELP: &str = "Правая кнопка мыши: смотреть, WASD, Q, E: летать, Shift: быстрее";
+const HELP: &str = "WASD: езда, пробел: ручник, C: камера, R: на дорогу, I: полёт";
+
+/// Чем занят игрок.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Mode {
+    #[default]
+    Drive,
+    /// Свободный полёт.
+    Fly,
+}
 
 #[derive(Resource)]
 pub struct Baked {
@@ -45,7 +59,7 @@ pub struct Baked {
 }
 
 /// Значение ключа командной строки: `--radius 900`.
-fn option(name: &str) -> Option<String> {
+pub fn option(name: &str) -> Option<String> {
     std::env::args().skip_while(|a| a != name).nth(1)
 }
 
@@ -71,6 +85,15 @@ fn main() {
     let size = option("--size").and_then(|v| { let (w, h) = v.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?)) }).unwrap_or((1280u32, 720u32));
     // без ограничения частотой монитора видно настоящую скорость
     let present_mode = if std::env::args().any(|a| a == "--novsync") { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync };
+    let baked = Baked { assets: assets.clone(), layout, start, radius };
+    let (land, player) = match drive::setup(&baked) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("Карта в {} не открылась: {e}\nНажмите Enter.", assets.display());
+            let _ = std::io::stdin().read_line(&mut String::new());
+            std::process::exit(1);
+        }
+    };
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
@@ -78,7 +101,8 @@ fn main() {
             .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() })
             .set(
                 // в файле они с подчёркиванием, но загрузчик его отбрасывает, хотя в документации 0.20.1 сказано иначе
-                GltfPlugin::default()
+                // вершины сжимаются: место 8 байт вместо 12, цвет 4 вместо 16, нормаль 4 вместо 12
+                GltfPlugin { mesh_compression: MeshCompressionArgs::regular(), ..default() }
                     .add_custom_vertex_attribute("AX", ATTRIBUTE_AX)
                     .add_custom_vertex_attribute("AN", ATTRIBUTE_AN)
                     .add_custom_vertex_attribute("AR", ATTRIBUTE_AR)
@@ -87,10 +111,13 @@ fn main() {
                     .add_custom_vertex_attribute("AF", ATTRIBUTE_AF),
             ),
     )
-    .add_plugins((FrameTimeDiagnosticsPlugin::default(), FreeCameraPlugin, props::PropsPlugin, car::CarPlugin))
+    .add_plugins((FrameTimeDiagnosticsPlugin::default(), props::PropsPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
     .insert_resource(ClearColor(Color::srgb(0.62, 0.74, 0.86)))
     .insert_resource(GlobalAmbientLight { color: Color::srgb(0.80, 0.86, 1.0), brightness: 900.0, ..default() })
-    .insert_resource(Baked { assets, layout, start, radius })
+    .insert_resource(baked)
+    .insert_resource(land)
+    .insert_resource(player)
+    .init_resource::<Mode>()
     .add_systems(Startup, stage)
     .add_systems(Update, speed);
     if let Some(path) = option("--shot") {
@@ -100,15 +127,17 @@ fn main() {
 }
 
 /// Кадры в секунду и время кадра в заголовке окна.
-fn speed(mut next: Local<f64>, time: Res<Time<Real>>, store: Res<DiagnosticsStore>, mut windows: Query<&mut Window>) {
+fn speed(mut next: Local<f64>, time: Res<Time<Real>>, store: Res<DiagnosticsStore>, player: Res<drive::Player>, mut windows: Query<&mut Window>) {
     let now = time.elapsed_secs_f64();
     if now < *next {
         return;
     }
-    *next = now + 0.5;
+    *next = now + 0.25;
     if let Some(fps) = store.get(&FrameTimeDiagnosticsPlugin::FPS).and_then(|d| d.smoothed()) {
         for mut w in &mut windows {
-            w.title = format!("СПУТНИК 2004: {fps:.0} к/с, {:.1} мс. {HELP}", 1000.0 / fps.max(0.001));
+            let car = &player.car;
+            let gear = if car.gear == 0 { "R".into() } else { car.gear.to_string() };
+            w.title = format!("СПУТНИК 2004: {fps:.0} к/с, {:.1} мс | {:.0} км/ч, передача {gear}, {:.0} об/мин | {}", 1000.0 / fps.max(0.001), car.speed() * 3.6, car.rpm, if player.hint.is_empty() { HELP } else { player.hint });
         }
     }
 }
@@ -120,7 +149,11 @@ fn stage(mut commands: Commands, world: Res<Baked>) {
         Camera3d::default(),
         Projection::Perspective(PerspectiveProjection { fov: 58f32.to_radians(), near: 0.3, far: 14000.0, ..default() }),
         Transform::from_translation(p - dir * 7.5 + Vec3::Y * 2.6 + dir.cross(Vec3::Y) * 2.0).looking_at(p + dir * 5.0 + Vec3::Y, Vec3::Y),
-        FreeCamera { walk_speed: 14.0, run_speed: 90.0, ..default() },
+        camera::Eye,
+        // отбор и отсечение считает видеокарта, закрытое холмами и домами не рисуется
+        NoCpuCulling,
+        DepthPrepass,
+        OcclusionCulling,
     ));
     commands.spawn((
         DirectionalLight { color: Color::srgb(1.0, 0.93, 0.80), illuminance: 9000.0, shadow_maps_enabled: true, ..default() },

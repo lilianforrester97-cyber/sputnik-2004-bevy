@@ -1,6 +1,6 @@
 //! Рельеф, дороги, вода и 60 тысяч предметов из запечённых GLB.
 use crate::Baked;
-use bevy::{asset::UntypedHandle, camera::visibility::VisibilityRange, gltf::GltfAssetLabel, light::NotShadowCaster, prelude::*};
+use bevy::{asset::UntypedHandle, camera::visibility::{NoCpuCulling, VisibilityRange}, gltf::{GltfAssetLabel, GltfLoaderSettings}, light::NotShadowCaster, mesh::{MeshAttributeCompressionFlags, MeshCompressionArgs}, prelude::*};
 use serde::Deserialize;
 use sputnik_core::data::{Kind, Place};
 use std::collections::HashMap;
@@ -33,7 +33,9 @@ pub fn matte(base_color: Color) -> StandardMaterial {
 
 fn land(mut commands: Commands, server: Res<AssetServer>, mut wanted: ResMut<Wanted>) {
     for f in ["terrain", "roads", "water", "bridges", "far"] {
-        let h: Handle<WorldAsset> = server.load(GltfAssetLabel::Scene(0).from_asset(format!("world/{f}.glb")));
+        // место у карты не сжимается: у соседних плиток разное округление, на стыках были бы щели
+        let args = MeshCompressionArgs { compress_attributes: MeshAttributeCompressionFlags::all() - MeshAttributeCompressionFlags::COMPRESS_POSITION, ..MeshCompressionArgs::regular() };
+        let h: Handle<WorldAsset> = server.load_builder().with_settings(move |s: &mut GltfLoaderSettings| s.mesh_compression = Some(args.clone())).load(GltfAssetLabel::Scene(0).from_asset(format!("world/{f}.glb")));
         wanted.0.push(h.clone().untyped());
         commands.spawn((Name::new(f), WorldAssetRoot(h)));
     }
@@ -114,7 +116,7 @@ fn props(mut commands: Commands, server: Res<AssetServer>, world: Res<Baked>, mu
                 let mesh: Handle<Mesh> = server.load(GltfAssetLabel::Primitive { mesh: lod, primitive }.from_asset(path.clone()));
                 wanted.0.push(mesh.clone().untyped());
                 entities += near.len();
-                commands.spawn_batch(near.iter().map(|p| (Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform(p), range.clone())).collect::<Vec<_>>());
+                commands.spawn_batch(near.iter().map(|p| (Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform(p), range.clone(), NoCpuCulling)).collect::<Vec<_>>());
             }
         }
     }

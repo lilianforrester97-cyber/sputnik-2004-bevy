@@ -7,11 +7,12 @@ members = ["crates/core", "game"]
 edition = "2024"
 
 [workspace.dependencies]
-# Только то, что нужно просмотрщику. Для меню и приборов (этап 8) добавить "ui".
-bevy = { version = "=0.20.1", default-features = false, features = ["std", "async_executor", "bevy_log", "bevy_winit", "multi_threaded", "x11", "reflect_auto_register", "bevy_pbr", "bevy_gltf", "bevy_world_serialization", "png", "ktx2", "zstd_rust", "tonemapping_luts", "smaa_luts", "free_camera"] }
+# Только нужные части Bevy: без 2D, анимаций, звука и его редактора.
+bevy = { version = "=0.20.1", default-features = false, features = ["std", "async_executor", "bevy_log", "bevy_winit", "multi_threaded", "x11", "reflect_auto_register", "bevy_pbr", "bevy_gltf", "bevy_world_serialization", "png", "ktx2", "zstd_rust", "tonemapping_luts", "smaa_luts", "bevy_ui", "bevy_ui_render", "bevy_text", "default_font", "system_font_discovery", "bevy_gilrs"] }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: без него эталон читается с ошибкой в последнем знаке, и точная сверка невозможна
 serde_json = { version = "1", features = ["float_roundtrip"] }
+cpal = "0.18"
 sputnik_core = { path = "crates/core" }
 
 # Свой код собираем быстро, но не совсем без оптимизации; библиотеки один раз и полностью.
