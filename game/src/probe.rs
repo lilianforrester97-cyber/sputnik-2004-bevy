@@ -164,6 +164,7 @@ fn run(
     if let Some((name, road, m, hour, weather, without)) = STEPS.get(i) {
         p.at = Some((i, 0.0));
         say.write(Say(format!("Замер {} из {}: {name}. Esc прервёт", i + 1, STEPS.len())));
+        info!("замер {} из {}: {name}", i + 1, STEPS.len());
         let r = land.map.road_id(road).unwrap_or(0);
         place(&mut pl, r, *m, 1.0);
         let e = &mut skies.sky.env;

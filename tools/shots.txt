@@ -1,14 +1,9 @@
 start --time 10 --weather clear --radius 900
-derevnya --place trakt:300 --time 16.6 --weather clear --radius 500
-les --place trakt:2300 --drive 3 --time 8.5 --weather clear --radius 500 --view far
+mashiny --place trakt:1715 --time 12 --weather clear --radius 300
+zveri --place lane:226 --time 12 --weather clear --radius 300
 noch --place trakt:300 --time 22.5 --weather clear --radius 400
 dozhd --place trakt:900 --drive 3 --time 13 --weather rain --radius 400
-kapot --place pass:300 --drive 4 --view hood --time 7.2 --weather clear --radius 500
 dal --place trakt:2300 --time 10 --weather clear --radius 700 --grass 200 --blur 0.5 --thick
-pribory --screen drive --place trakt:300 --time 12 --weather clear --radius 300
 menu --screen menu --time 9 --weather clear --radius 400
-pauza --screen pause --place trakt:300 --time 12 --weather clear --radius 200
 garazh --screen garage --place trakt:300 --time 12 --weather clear --radius 200
-nastroyki --screen settings --place trakt:300 --time 12 --weather clear --radius 200
-karta --screen map --place trakt:300 --time 12 --weather clear --radius 200
 vsya-karta --place trakt:2300 --time 12 --weather clear
