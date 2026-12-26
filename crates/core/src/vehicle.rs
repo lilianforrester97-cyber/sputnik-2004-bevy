@@ -329,7 +329,8 @@ pub struct Car {
     pub slip: f64,
     pub air: f64,
     pub lean: f64,
-    sleep: f64,
+    /// Сколько секунд отцепленный прицеп стоит неподвижно.
+    pub sleep: f64,
     pub km: f64,
     pub fuel: f64,
     pub tow: Option<Box<Car>>,
@@ -393,8 +394,18 @@ impl Car {
         self.u = self.q.rot(V3::Y);
         self.r = self.q.rot(V3::Z);
     }
+    /// Груз в прицепе: тяжелее становятся тело и колёса, инерция прежняя.
+    pub fn cargo(&mut self, kg: f64) {
+        let (m, mut p) = (self.pass.m, (*self.pass).clone());
+        p.m = m + kg;
+        for w in &mut self.wheels {
+            w.load *= p.m / m;
+            w.k *= p.m / m;
+        }
+        self.pass = Arc::new(p);
+    }
     /// Точка модели (вперёд, вверх) относительно центра масс.
-    fn arm(&self, a: [f64; 2]) -> V3 {
+    pub fn arm(&self, a: [f64; 2]) -> V3 {
         self.f * (a[0] - self.pass.ox) + self.u * (a[1] - self.pass.h) + self.r * -self.pass.oz
     }
     /// Прицеп встаёт за машину.
