@@ -94,6 +94,8 @@ enum Word {
     Stat,
     Find,
     Reset,
+    /// Ширина, длина и высота выбранной модели.
+    Sizes,
     Level(Slider),
 }
 /// Скорость полёта вверху слева.
@@ -363,9 +365,9 @@ fn chosen(mut commands: Commands, fonts: Res<Fonts>, world: Res<Baked>, ed: Res<
     let title = if one { r.name.clone() } else { format!("Выбрано: {}", d.sel.len()) };
     m.text(to, &title, 17.0, AMBER);
     let model = r.what == What::Model;
-    let ready = world.models.closest(&r.id, &r.now.look, &r.cls).filter(|_| model);
-    if one && let Some(b) = ready.and_then(|m| world.models.near(m)) {
-        m.dim(to, &sizes(&b, r.now.s));
+    if model && one {
+        let e = m.dim(to, "");
+        m.c.entity(e).insert(Word::Sizes);
     }
     if r.what != What::Herd {
         m.slider(to, "Поворот", Slider::Turn);
@@ -458,7 +460,7 @@ fn list(mut commands: Commands, fonts: Res<Fonts>, world: Res<Baked>, land: Res<
 
 /// Бегунки, значения и число правок.
 #[allow(clippy::too_many_arguments)]
-fn levels(time: Res<Time<Real>>, ed: Res<Editor>, skies: Res<Skies>, rig: Res<Rig>, p: Res<Panel>, mut thumbs: Query<(&Thumb, &mut Node)>, mut words: Query<(&Word, &mut Text)>, mut speed: Query<&mut Caption, With<Speed>>) {
+fn levels(time: Res<Time<Real>>, world: Res<Baked>, ed: Res<Editor>, skies: Res<Skies>, rig: Res<Rig>, p: Res<Panel>, mut thumbs: Query<(&Thumb, &mut Node)>, mut words: Query<(&Word, &mut Text)>, mut speed: Query<&mut Caption, With<Speed>>) {
     let hour = skies.sky.env.time;
     for (Thumb(s), mut n) in &mut thumbs {
         let [a, b, _] = s.range();
@@ -474,6 +476,11 @@ fn levels(time: Res<Time<Real>>, ed: Res<Editor>, skies: Res<Skies>, rig: Res<Ri
             Word::Find if p.find.is_empty() => "Найти".into(),
             Word::Find => p.find.clone(),
             Word::Reset => if p.sure > time.elapsed_secs() { "Точно сбросить?" } else { "Сбросить всё" }.into(),
+            Word::Sizes => {
+                let r = ed.desk.sel.first().map(|i| &ed.desk.recs[*i]);
+                let b = r.and_then(|r| Some((world.models.near(world.models.closest(&r.id, &r.now.look, &r.cls)?)?, r.now.s)));
+                b.map_or(String::new(), |(b, s)| sizes(&b, s))
+            }
             Word::Level(s) => {
                 let v = ed.level(*s, hour);
                 match s {
