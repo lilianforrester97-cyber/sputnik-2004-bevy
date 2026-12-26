@@ -61,7 +61,7 @@ fn sheet(world: &Baked, images: &mut Assets<Image>, name: &str, anisotropy: u16)
 }
 
 /// Сетка из `n` одинаковых прямоугольников; в z вершины лежит номер.
-fn blanks(n: u32, x: [f32; 2]) -> Mesh {
+pub fn blanks(n: u32, x: [f32; 2]) -> Mesh {
     let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, (0..n).flat_map(|i| [[x[0], 0.0, i as f32], [x[1], 0.0, i as f32], [x[1], 1.0, i as f32], [x[0], 1.0, i as f32]]).collect::<Vec<_>>());
     m.insert_indices(Indices::U16((0..n).flat_map(|i| [0, 1, 2, 0, 2, 3].map(|k| (i * 4 + k) as u16)).collect()));

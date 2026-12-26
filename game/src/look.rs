@@ -29,6 +29,7 @@ impl Plugin for LookPlugin {
             MaterialPlugin::<DomeLook>::default(),
             MaterialPlugin::<FarLook>::default(),
             MaterialPlugin::<CardLook>::default(),
+            MaterialPlugin::<FxLook>::default(),
         ))
         .add_systems(PreStartup, prepare);
     }
@@ -190,7 +191,7 @@ impl Material for RoadLook {
     }
     fn depth_bias(&self) -> f32 {
         // край грунтовки прозрачный: она рисуется раньше всего прозрачного
-        if self.paved { 0.0 } else { -2000.0 }
+        if self.paved { 0.0 } else { -10.0 * ORDER }
     }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
         if key.bind_group_data.0 {
@@ -244,6 +245,9 @@ impl Material for WaterLook {
     fn alpha_mode(&self) -> AlphaMode {
         if self.kind == Water::Falls { AlphaMode::Blend } else { AlphaMode::Opaque }
     }
+    fn depth_bias(&self) -> f32 {
+        4.0 * ORDER
+    }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
         let (a, def) = match key.bind_group_data {
             Water::River => (glb::AE, "RIVER"),
@@ -284,7 +288,7 @@ impl Material for DecalLook {
         AlphaMode::Blend
     }
     fn depth_bias(&self) -> f32 {
-        -1000.0
+        ORDER
     }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Spec {
         lift(d, 4, 2.0);
@@ -348,6 +352,9 @@ impl Material for CarLook {
     }
     fn alpha_mode(&self) -> AlphaMode {
         if self.glass { AlphaMode::Premultiplied } else { AlphaMode::Opaque }
+    }
+    fn depth_bias(&self) -> f32 {
+        4.0 * ORDER
     }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
         let defs: &[&str] = if key.bind_group_data.0 { &["GLASS"] } else { &[] };
@@ -471,6 +478,86 @@ impl Material for CardLook {
         shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[if key.bind_group_data == Sheet::Grass { "GRASS" } else { "PORTRAIT" }], None)
     }
 }
+
+/// Слой частиц.
+#[repr(C)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Layer {
+    Rain,
+    Splash,
+    Snow,
+    Drift,
+    Leaves,
+    Wisps,
+    Wings,
+    Moths,
+    Soft,
+    Hard,
+    Tracks,
+    Smoke,
+}
+impl Layer {
+    /// Ключ шейдера и место среди прозрачного: больше значит позже.
+    fn about(self) -> (&'static str, f32) {
+        match self {
+            Layer::Rain => ("RAIN", 8.0),
+            Layer::Splash => ("SPLASH", 3.0),
+            Layer::Snow => ("SNOW", 8.0),
+            Layer::Drift => ("DRIFT", 2.0),
+            Layer::Leaves => ("LEAVES", 0.0),
+            Layer::Wisps => ("WISPS", 4.0),
+            Layer::Wings => ("WINGS", 0.0),
+            Layer::Moths => ("MOTHS", 9.0),
+            Layer::Soft => ("SOFT", 5.0),
+            Layer::Hard => ("HARD", 6.0),
+            Layer::Tracks => ("TRACKS", 1.0),
+            Layer::Smoke => ("SMOKE", 3.0),
+        }
+    }
+}
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+#[bind_group_data(Layer)]
+pub struct FxLook {
+    #[storage(0, read_only)]
+    pub world: Handle<ShaderBuffer>,
+    #[storage(1, read_only)]
+    pub fx: Handle<ShaderBuffer>,
+    /// частицы кольца, точки следов или трубы
+    #[storage(2, read_only)]
+    pub extra: Handle<ShaderBuffer>,
+    pub layer: Layer,
+}
+impl From<&FxLook> for Layer {
+    fn from(m: &FxLook) -> Layer {
+        m.layer
+    }
+}
+impl Material for FxLook {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/fx.wesl".into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        "shaders/fx.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        if matches!(self.layer, Layer::Leaves | Layer::Wings) { AlphaMode::Opaque } else { AlphaMode::Blend }
+    }
+    fn depth_bias(&self) -> f32 {
+        self.layer.about().1 * ORDER
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
+        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[key.bind_group_data.about().0], None)
+    }
+}
+
+/// Прозрачное рисуется по порядку, а не только от дальнего к ближнему: шаг больше любой дальности.
+const ORDER: f32 = 20000.0;
 
 // ---- картинки с уменьшенными копиями: Bevy сам их для PNG не делает ----
 
