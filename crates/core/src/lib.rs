@@ -2,6 +2,7 @@
 pub mod data;
 pub mod kit;
 pub mod land;
+pub mod lawn;
 pub mod map;
 pub mod road;
 pub mod sky;

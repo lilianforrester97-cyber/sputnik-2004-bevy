@@ -33,7 +33,8 @@ pub fn in_mode(m: Mode) -> impl Fn(Res<Mode>) -> bool + Clone {
 /// Карта, препятствия и паспорта: всё, на чём стоит физика.
 #[derive(Resource)]
 pub struct Land {
-    pub map: Map,
+    /// Общая: посадка травы читает её из других потоков.
+    pub map: Arc<Map>,
     pub col: Colliders,
     pub cars: HashMap<String, Arc<Passport>>,
 }
@@ -126,7 +127,7 @@ impl Player {
 
 /// Проверочный запуск: `--place дорога:метры` ставит машину, `--drive 6` проезжает столько секунд сама.
 pub fn setup(world: &Baked) -> std::io::Result<(Land, Player)> {
-    let land = Land { map: Map::load(&world.assets)?, col: Colliders::load(&world.assets)?, cars: Passport::load_all(&world.assets)? };
+    let land = Land { map: Arc::new(Map::load(&world.assets)?), col: Colliders::load(&world.assets)?, cars: Passport::load_all(&world.assets)? };
     let mut player = Player::new(&land, "bmw-e34-touring");
     if let Some((road, s)) = option("--place").and_then(|v| Some((land.map.road_id(v.split(':').next()?)?, v.split(':').nth(1)?.parse::<f64>().ok()?))) {
         player.car.place(&land.map, road, s, land.map.roads[road].kind.lane, 1.0);
@@ -134,7 +135,7 @@ pub fn setup(world: &Baked) -> std::io::Result<(Land, Player)> {
     let seconds: f64 = option("--drive").and_then(|v| v.parse().ok()).unwrap_or(0.0);
     for _ in 0..(seconds * 120.0) as usize {
         let i = autopilot(&land.map, &player.car, 22.0);
-        player.car.update(1.0 / 120.0, i, Weather::default(), &land.map, &land.col);
+        player.car.update(1.0 / 120.0, i, Weather::default(), &*land.map, &land.col);
     }
     player.snap();
     Ok((land, player))
@@ -173,7 +174,7 @@ fn read_input(keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>, mut c: Res
 fn step(land: Res<Land>, air: Res<Air>, c: Res<Controls>, time: Res<Time>, mut pl: ResMut<Player>) {
     let pl = &mut *pl;
     let dt = time.delta_secs_f64();
-    pl.car.update(dt, c.input, air.0, &land.map, &land.col);
+    pl.car.update(dt, c.input, air.0, &*land.map, &land.col);
     pl.was = std::mem::replace(&mut pl.now, Pose::of(&pl.car));
 
     /* заблудившаяся машина возвращается на дорогу */

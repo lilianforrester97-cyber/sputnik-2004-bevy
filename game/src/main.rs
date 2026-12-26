@@ -4,6 +4,7 @@
 //! radius: сколько метров вокруг старта заселять предметами; shot: снять кадр и выйти.
 mod camera;
 mod car;
+mod cards;
 mod dome;
 mod drive;
 mod glb;
@@ -93,7 +94,7 @@ fn main() {
             .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() }),
     )
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
-    .add_plugins((props::PropsPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
+    .add_plugins((props::PropsPlugin, cards::CardsPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
     .insert_resource(ClearColor(Color::BLACK))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)

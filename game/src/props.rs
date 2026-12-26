@@ -226,7 +226,7 @@ fn props(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshe
     for ((kind, near, _), model) in jobs.iter().zip(ready) {
         placed += near.len();
         let handles: Vec<Vec<Part<Handle<Mesh>>>> = model.into_iter().map(|l| l.into_iter().map(|(f, m, b)| (f, meshes.add(m), b)).collect()).collect();
-        for (lod, form, from, to, shade) in ranges(&kind.cls, kind.lod, handles.len(), false) {
+        for (lod, form, from, to, shade) in ranges(&kind.cls, kind.lod, handles.len(), true) {
             for (face, mesh, aabb) in handles.get(lod).into_iter().flatten() {
                 let base = |p: &Place| (Mesh3d(mesh.clone()), transform(p), tag(p.tint), VisibilityRange::abrupt(from, to), *aabb, NoAutoAabb, NoCpuCulling);
                 if let Some(f) = face {

@@ -28,6 +28,7 @@ impl Plugin for LookPlugin {
             MaterialPlugin::<CarLook>::default(),
             MaterialPlugin::<DomeLook>::default(),
             MaterialPlugin::<FarLook>::default(),
+            MaterialPlugin::<CardLook>::default(),
         ))
         .add_systems(PreStartup, prepare);
     }
@@ -418,6 +419,56 @@ impl Material for FarLook {
         } else {
             shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &["CLOUDS"], Some(Face::Back))
         }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Sheet {
+    Portrait,
+    Grass,
+}
+/// Карточки: дальний лес и трава.
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+#[bind_group_data(Sheet)]
+pub struct CardLook {
+    #[storage(0, read_only)]
+    pub world: Handle<ShaderBuffer>,
+    #[storage(1, read_only)]
+    pub cards: Handle<ShaderBuffer>,
+    #[texture(2)]
+    #[sampler(3)]
+    pub picture: Handle<Image>,
+    #[texture(4)]
+    pub turns: Handle<Image>,
+    #[uniform(5)]
+    pub sizes: [Vec4; 4],
+    pub sheet: Sheet,
+}
+impl From<&CardLook> for Sheet {
+    fn from(m: &CardLook) -> Sheet {
+        m.sheet
+    }
+}
+impl Material for CardLook {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/card.wesl".into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        "shaders/card.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::AlphaToCoverage
+    }
+    // в проходе глубины от карточки остался бы целый прямоугольник
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
+        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[if key.bind_group_data == Sheet::Grass { "GRASS" } else { "PORTRAIT" }], None)
     }
 }
 

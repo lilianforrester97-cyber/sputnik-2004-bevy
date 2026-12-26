@@ -83,3 +83,13 @@ fn lit(albedo: vec3f, n: vec3f, face: vec3f, leaf: f32, p: vec3f, px: vec2f, cl:
     o.sun = s * PI;
     return o;
 }
+// то же без теней: для карточек дальше карт теней
+fn lit_open(albedo: vec3f, n: vec3f, leaf: f32, cl: f32) -> Lit {
+    let dq = dot(n, W.sun_dir);
+    let k = mix(sat(dq), max(sat(dq), .26 + .46 * sat(-dq)), leaf);
+    let s = W.sun * cl;
+    var o: Lit;
+    o.color = albedo * (s * k + mix(W.amb_g, W.amb, n.y * .5 + .5));
+    o.sun = s * PI;
+    return o;
+}

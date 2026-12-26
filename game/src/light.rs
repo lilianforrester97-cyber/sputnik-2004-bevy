@@ -18,6 +18,8 @@ pub const ROWS: usize = 58;
 /// Граница второй ступени деревьев и портретов на качестве «высокое».
 pub const MID: f32 = 150.0;
 pub const CARD: f32 = 200.0;
+/// Радиус травы.
+pub const GRASS: f32 = 120.0;
 
 pub struct LightPlugin;
 impl Plugin for LightPlugin {
@@ -168,7 +170,7 @@ fn write(
         v(q.sway, 0.0),
         v([q.cloud_off[0], q.cloud_off[1], q.cloud_sh], e.flash),
         // листопад на дороге считается от леса вокруг, пока среднее
-        v([one(s.adv), q.pud, 0.35], 120.0),
+        v([one(s.adv), q.pud, 0.35], GRASS as f64),
         v([MID as f64, CARD as f64, 0.0], q.cover),
     ]);
     r.extend(lamps.heads.iter().map(|h| h.0));
