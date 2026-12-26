@@ -3,10 +3,10 @@ use crate::{
     Baked, Mode,
     camera::{Eye, Shoot},
     drive::{Land, Player},
-    glb::{self, AU, AX, COLOR8, Glb},
+    glb::{self, Glb, squeeze},
     light::Written,
     look::{Form, Looks},
-    props::parallel,
+    props::{PROP, parallel},
 };
 use bevy::{
     camera::{primitives::Aabb, visibility::NoAutoAabb},
@@ -83,9 +83,9 @@ fn frozen(path: &Path) -> Option<Beast<Mesh>> {
 }
 /// Те же атрибуты и то же сжатие, что у предметов: материал один.
 fn body(file: &Glb, q: &glb::Primitive, points: &mut Vec<[f32; 3]>) -> Option<Mesh> {
-    let mut m = file.mesh(q, &[("POSITION", Mesh::ATTRIBUTE_POSITION), ("COLOR_0", COLOR8), ("_AX", AX), ("TEXCOORD_0", AU)])?;
+    let mut m = file.mesh(q, &PROP)?;
     points.extend(file.floats::<3>(q, "POSITION")?);
-    m.compress_positions().ok()?;
+    squeeze(&mut m);
     Some(m)
 }
 
