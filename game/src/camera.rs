@@ -120,7 +120,6 @@ fn look(
                 rig.snap = true;
                 Mode::Drive
             }
-            m => m,
         };
     }
     match *mode {
@@ -159,7 +158,6 @@ fn look(
                 rig.speed = clamp(rig.speed * 1.18f64.powf(wheel.delta.y.signum() as f64), 2.0, 400.0);
             }
         }
-        _ => {}
     }
 }
 

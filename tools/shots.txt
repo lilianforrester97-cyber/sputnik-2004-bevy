@@ -1,3 +1,3 @@
-start --radius 400
-ezda --radius 400 --drive 9
-kapot --radius 300 --place pass:300 --drive 4 --view hood
+start --time 10 --weather clear
+ezda --drive 9 --time 16.6 --weather clear --radius 500
+kapot --place pass:300 --drive 4 --view hood --time 7.2 --weather clear --radius 500

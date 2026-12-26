@@ -1,23 +1,29 @@
-//! Рельеф, дороги, вода и 60 тысяч предметов из запечённых GLB.
-use crate::Baked;
-use bevy::{asset::UntypedHandle, camera::visibility::{NoCpuCulling, VisibilityRange}, gltf::{GltfAssetLabel, GltfLoaderSettings}, light::NotShadowCaster, mesh::{MeshAttributeCompressionFlags, MeshCompressionArgs}, prelude::*};
+//! Рельеф, дороги, вода, даль и 60 тысяч предметов. Сетки читаются на всех ядрах, дальше всё отбирает и рисует видеокарта.
+use crate::{
+    Baked,
+    glb::{self, AE, AF, AN, AR, AS, ATX, ATY, AU, AX, COLOR8, Glb},
+    light::{CARD, MID},
+    look::{DecalLook, Form, GroundLook, Looks, PropLook, RoadLook, SignLook, Water, WaterLook, load},
+};
+use bevy::{
+    camera::{
+        primitives::Aabb,
+        visibility::{NoAutoAabb, NoCpuCulling, VisibilityRange},
+    },
+    light::NotShadowCaster,
+    mesh::{MeshTag, MeshVertexAttribute},
+    prelude::*,
+};
 use serde::Deserialize;
-use sputnik_core::data::{Kind, Place};
-use std::collections::HashMap;
+use sputnik_core::data::Place;
+use std::{collections::HashMap, path::Path};
 
 pub struct PropsPlugin;
 impl Plugin for PropsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Wanted>().add_systems(Startup, (land, props)).add_systems(Update, paint_land);
+        app.add_systems(Startup, (land, props));
     }
 }
-
-/// Всё, что попросили загрузить: по нему видно, что мир готов.
-#[derive(Resource, Default)]
-pub struct Wanted(pub Vec<UntypedHandle>);
-
-/// Последние метры ступени она растворяется в следующую.
-const FADE: f32 = 16.0;
 
 #[derive(Deserialize)]
 struct Model {
@@ -26,59 +32,147 @@ struct Model {
     parts: Vec<Vec<String>>,
 }
 
-/// Матовая поверхность без блеска: ближе всего к материалу нынешней игры.
-pub fn matte(base_color: Color) -> StandardMaterial {
-    StandardMaterial { base_color, perceptual_roughness: 1.0, reflectance: 0.1, cull_mode: None, double_sided: true, ..default() }
+/// Одинаковая работа над списком на всех ядрах, порядок ответов сохраняется.
+pub fn parallel<T: Sync, R: Send>(list: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(list.len().max(1));
+    let mut done: Vec<(usize, R)> = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(q) = list.get(i) else { return mine };
+                        mine.push((i, work(q)));
+                    }
+                })
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
+    });
+    done.sort_by_key(|q| q.0);
+    done.into_iter().map(|q| q.1).collect()
 }
 
-fn land(mut commands: Commands, server: Res<AssetServer>, mut wanted: ResMut<Wanted>) {
-    for f in ["terrain", "roads", "water", "bridges", "far"] {
-        // место у карты не сжимается: у соседних плиток разное округление, на стыках были бы щели
-        let args = MeshCompressionArgs { compress_attributes: MeshAttributeCompressionFlags::all() - MeshAttributeCompressionFlags::COMPRESS_POSITION, ..MeshCompressionArgs::regular() };
-        let h: Handle<WorldAsset> = server.load_builder().with_settings(move |s: &mut GltfLoaderSettings| s.mesh_compression = Some(args.clone())).load(GltfAssetLabel::Scene(0).from_asset(format!("world/{f}.glb")));
-        wanted.0.push(h.clone().untyped());
-        commands.spawn((Name::new(f), WorldAssetRoot(h)));
-    }
+fn open(path: &Path) -> Glb {
+    Glb::open(path).unwrap_or_else(|e| panic!("не открылась модель {e}"))
 }
 
-/// В GLB у дорог и воды нет материала, его место займут свои шейдеры. Пока ровный цвет.
-fn paint_land(
-    new: Query<(Entity, &ChildOf), Added<Mesh3d>>,
-    names: Query<&Name>,
+const POS: (&str, MeshVertexAttribute) = ("POSITION", Mesh::ATTRIBUTE_POSITION);
+const PROP: [(&str, MeshVertexAttribute); 4] = [POS, ("COLOR_0", COLOR8), ("_AX", AX), ("TEXCOORD_0", AU)];
+
+#[allow(clippy::too_many_arguments)]
+fn land(
     mut commands: Commands,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut cache: Local<HashMap<&'static str, Handle<StandardMaterial>>>,
+    world: Res<Baked>,
+    looks: Res<Looks>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut ground: ResMut<Assets<GroundLook>>,
+    mut roads: ResMut<Assets<RoadLook>>,
+    mut waters: ResMut<Assets<WaterLook>>,
+    mut decals: ResMut<Assets<DecalLook>>,
 ) {
-    let looks = [
-        ("asphalt", Color::srgb(0.36, 0.34, 0.36)),
-        ("side", Color::srgb(0.56, 0.46, 0.38)),
-        ("river", Color::srgb(0.22, 0.52, 0.54)),
-        ("lake", Color::srgb(0.20, 0.46, 0.50)),
-        ("falls", Color::srgb(0.85, 0.90, 0.93)),
-    ];
-    // земля, вода и даль теней не бросают, как в игре: иначе вся карта рисуется ещё дважды
-    let flat = ["tile", "asphalt", "side", "river", "lake", "falls", "far"];
-    for (e, parent) in &new {
-        let Ok(name) = names.get(parent.parent()) else { continue };
-        if flat.iter().any(|k| name.starts_with(k)) {
-            commands.entity(e).insert(NotShadowCaster);
+    let dir = world.assets.join("textures/road");
+    let names = ["gravel", "dirt", "asphalt", "asphalt_old", "crack0", "crack1", "crack2", "patch0", "patch1", "patch2", "pothole0"];
+    let list: Vec<(String, bool)> = names.iter().flat_map(|n| [(format!("{n}_color"), true), (format!("{n}_normal"), false)]).collect();
+    let loaded = parallel(&list, |(n, srgb)| {
+        // плитки дорог повторяются, накладки нет
+        let tile = !n.starts_with("crack") && !n.starts_with("patch") && !n.starts_with("pothole");
+        load(&dir.join(format!("{n}.png")), *srgb, tile, 16)
+    });
+    let pic: HashMap<String, Handle<Image>> = list.into_iter().zip(loaded).map(|((n, _), i)| (n, images.add(i))).collect();
+    let p = |n: &str| pic[n].clone();
+    let w = || looks.world.clone();
+    let turf = ground.add(GroundLook { world: w(), gravel: p("gravel_color"), dirt: p("dirt_color") });
+    let paved = roads.add(RoadLook { world: w(), gravel: p("gravel_color"), gravel_n: p("gravel_normal"), top: p("asphalt_color"), top_n: p("asphalt_normal"), old: p("asphalt_old_color"), old_n: p("asphalt_old_normal"), paved: true });
+    let side = roads.add(RoadLook { world: w(), gravel: p("gravel_color"), gravel_n: p("gravel_normal"), top: p("dirt_color"), top_n: p("dirt_normal"), old: p("dirt_color"), old_n: p("dirt_normal"), paved: false });
+    let [river, lake, falls] = [Water::River, Water::Lake, Water::Falls].map(|kind| waters.add(WaterLook { world: w(), kind }));
+    let mut pits: HashMap<String, Handle<DecalLook>> = HashMap::new();
+
+    // земля, дороги и вода теней не бросают, как в игре: иначе вся карта рисуется ещё дважды
+    let files = parallel(&["terrain", "roads", "water", "bridges", "far", "decals"], |f| open(&world.assets.join(format!("world/{f}.glb"))));
+    for file in &files {
+        for (i, m) in file.meshes().iter().enumerate() {
+            let Some(q) = m.primitives.first() else { continue };
+            let points = file.floats::<3>(q, "POSITION").unwrap_or_default();
+            let name = m.name.trim_end_matches(|c: char| c.is_ascii_digit());
+            let want: &[(&str, MeshVertexAttribute)] = match name {
+                "tile" => &[POS, ("COLOR_0", COLOR8), ("_AX", AX), ("_AN", AN)],
+                "asphalt" => &[POS, ("_AR", AR), ("_AS", AS)],
+                "side" => &[POS, ("_AR", AR)],
+                "river" | "lake" => &[POS, ("_AE", AE)],
+                "falls" => &[POS, ("_AF", AF)],
+                "bridges" | "far" => &PROP,
+                "decal" => &[POS, ("_AU", Mesh::ATTRIBUTE_UV_0), ("_ATX", ATX), ("_ATY", ATY)],
+                other => {
+                    warn!("неизвестная сетка мира {other}");
+                    continue;
+                }
+            };
+            let Some(mut mesh) = file.mesh(q, want) else {
+                error!("у сетки {} нет нужных данных", m.name);
+                continue;
+            };
+            if matches!(name, "bridges" | "far") {
+                squeeze(&mut mesh);
+            }
+            let mut e = commands.spawn((Mesh3d(meshes.add(mesh)), Transform::default(), glb::bounds(&points, 0.2), NoAutoAabb, NoCpuCulling));
+            if name != "bridges" {
+                e.insert(NotShadowCaster);
+            }
+            match name {
+                "tile" => e.insert(MeshMaterial3d(turf.clone())),
+                "asphalt" => e.insert(MeshMaterial3d(paved.clone())),
+                "side" => e.insert(MeshMaterial3d(side.clone())),
+                "river" => e.insert(MeshMaterial3d(river.clone())),
+                "lake" => e.insert(MeshMaterial3d(lake.clone())),
+                "falls" => e.insert(MeshMaterial3d(falls.clone())),
+                "decal" => {
+                    let get = |k: &str| file.node(i).and_then(|n| n.extras.get(k)).cloned().unwrap_or_default();
+                    let texture = get("texture").as_str().unwrap_or("crack0").to_string();
+                    let depth = Vec4::new(get("parallax").as_f64().unwrap_or(0.0) as f32, 0.0, 0.0, 0.0);
+                    let look = pits.entry(texture.clone()).or_insert_with(|| decals.add(DecalLook { world: w(), picture: p(&format!("{texture}_color")), relief: p(&format!("{texture}_normal")), depth })).clone();
+                    // дальность до середины сетки: сами сетки мира лежат в нуле карты
+                    e.insert((MeshMaterial3d(look), VisibilityRange { use_aabb: true, ..VisibilityRange::abrupt(0.0, 179.0) }))
+                }
+                _ => e.insert((MeshMaterial3d(looks.props[Form::Solid as usize].clone()), tag(1.0))),
+            };
         }
-        let Some((key, color)) = looks.into_iter().find(|(k, _)| name.starts_with(k)) else { continue };
-        let m = cache.entry(key).or_insert_with(|| materials.add(matte(color)));
-        commands.entity(e).insert(MeshMaterial3d(m.clone()));
     }
 }
 
-/// (ступень, от, до) в метрах. У деревьев правила из world.js: основная модель до 150 м, дальше вдвое легче.
-/// Портретов ещё нет, поэтому вторая ступень тянется дальше, чем в игре.
-fn ranges(kind: &Kind, lods: usize) -> Vec<(usize, f32, f32)> {
-    let [a, b, c] = kind.lod;
-    match (kind.cls.as_str(), lods) {
-        // сухая сосна и лиственница с лентами: облегчённых копий у них нет
-        ("tree", 1) => vec![(0, 0.0, 1200.0)],
-        ("tree", _) => vec![(1, 0.0, 150.0), (2, 150.0, 1200.0)],
-        ("big", _) => vec![(0, 0.0, a), (1, a, b), (2, b, 5000.0)],
-        _ => vec![(0, 0.0, a), (1, a, b), (2, b, c)],
+/// Место вершины в 16 бит на ось: у модели в 20 м это треть миллиметра.
+fn squeeze(m: &mut Mesh) {
+    if let Err(e) = m.compress_positions() {
+        error!("вершины не сжались: {e}");
+    }
+}
+
+/// Яркость копии в метке: 0.5..1.5 в шестнадцати битах.
+fn tag(tint: f32) -> MeshTag {
+    MeshTag::new(((tint - 0.5) * 65535.0).round().clamp(0.0, 65535.0) as u32)
+}
+
+/// Что рисуется на каком расстоянии: (ступень, материал, от, до, тень).
+fn ranges(cls: &str, lod: [f32; 3], lods: usize, portraits: bool) -> Vec<(usize, Form, f32, f32, bool)> {
+    let [a, b, c] = lod;
+    let last = lods.saturating_sub(1);
+    let (one, two) = (1.min(last), 2.min(last));
+    match cls {
+        // вблизи вдвое легче полной формы, за 150 м вчетверо; между ними растворение, края полос из шейдера
+        "tree" => {
+            let end = if portraits { CARD - 16.0 } else { 1200.0 };
+            let mut l = vec![(one, Form::Solid, 0.0, MID - 6.0, true), (one, Form::Near, MID - 6.0, MID + 5.0, true), (two, Form::Far, MID - 6.0, MID + 5.0, true), (two, Form::FarSolid, MID + 5.0, end, true)];
+            if portraits {
+                l.push((two, Form::Far, CARD - 16.0, CARD - 2.0, true));
+            }
+            l
+        }
+        "big" => vec![(0, Form::Solid, 0.0, a, true), (one, Form::Solid, a, b, true), (two, Form::Solid, b, 5000.0, true)],
+        "small" => vec![(0, Form::Solid, 0.0, a, true), (one, Form::Solid, a, b, false), (two, Form::Solid, b, c, false)],
+        _ => vec![(0, Form::Solid, 0.0, a, true), (one, Form::Solid, a, b, true), (two, Form::Solid, b, c, false)],
     }
 }
 
@@ -86,39 +180,73 @@ fn transform(p: &Place) -> Transform {
     Transform { translation: p.pos.into(), rotation: Quat::from_rotation_y(p.yaw) * Quat::from_rotation_z(p.pitch), scale: p.scale.into() }
 }
 
-fn props(mut commands: Commands, server: Res<AssetServer>, world: Res<Baked>, mut materials: ResMut<Assets<StandardMaterial>>, mut wanted: ResMut<Wanted>) {
+/// Часть готовой модели: картинка на вывеске, если есть, сетка и её коробка.
+type Part<M> = (Option<String>, M, Aabb);
+
+fn props(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut signs: ResMut<Assets<SignLook>>) {
+    let start = std::time::Instant::now();
     let centre = Vec3::from_array(world.start.pos.map(|v| v as f32));
     let index: Vec<Model> = serde_json::from_slice(&std::fs::read(world.assets.join("models/index.json")).expect("нет models/index.json")).expect("models/index.json испорчен");
     let models: HashMap<&str, &Model> = index.iter().map(|m| (m.file.as_str(), m)).collect();
-    // цвет лежит в вершинах, один материал на всё
-    let plain = materials.add(matte(Color::WHITE));
-    let (mut placed, mut entities) = (0, 0);
-    for kind in &world.layout.kinds {
-        let near: Vec<Place> = world.layout.places(kind).filter(|p| Vec3::from_array(p.pos).distance(centre) < world.radius).collect();
-        if near.is_empty() {
-            continue;
-        }
-        let model = models[kind.file.as_str()];
-        placed += near.len();
-        let path = format!("models/{}", kind.file);
-        // лица знаков и вывесок: своя картинка у каждого
-        let mut faces = HashMap::new();
-        for face in model.parts.iter().flatten().filter_map(|p| p.strip_prefix("pic:")) {
-            faces.entry(face).or_insert_with(|| {
-                let picture = server.load(format!("textures/signs/{}-{face}.png", kind.file.trim_end_matches(".glb")));
-                materials.add(StandardMaterial { base_color_texture: Some(picture), ..matte(Color::WHITE) })
+    let jobs: Vec<_> = world
+        .layout
+        .kinds
+        .iter()
+        .filter_map(|k| {
+            let near: Vec<Place> = world.layout.places(k).filter(|p| Vec3::from_array(p.pos).distance(centre) < world.radius).collect();
+            (!near.is_empty()).then(|| (k, near, models[k.file.as_str()]))
+        })
+        .collect();
+    let ready: Vec<Vec<Vec<Part<Mesh>>>> = parallel(&jobs, |(k, _, model)| {
+        let file = open(&world.assets.join("models").join(&k.file));
+        let lods = file.meshes().iter().zip(&model.parts).map(|(m, parts)| {
+            let parts = m.primitives.iter().zip(parts).filter_map(|(q, part)| {
+                let face = part.strip_prefix("pic:").map(String::from);
+                let bounds = glb::bounds(&file.floats::<3>(q, "POSITION")?, 0.5);
+                if face.is_some() {
+                    return Some((face, file.mesh(q, &[POS, ("TEXCOORD_0", Mesh::ATTRIBUTE_UV_0)])?, bounds));
+                }
+                let mut mesh = file.mesh(q, &PROP)?;
+                squeeze(&mut mesh);
+                Some((None, mesh, bounds))
             });
-        }
-        for (lod, from, to) in ranges(kind, model.parts.len()) {
-            let range = VisibilityRange { start_margin: if from > 0.0 { from - FADE..from } else { 0.0..0.0 }, end_margin: to - FADE..to, use_aabb: false };
-            for (primitive, part) in model.parts[lod].iter().enumerate() {
-                let material = part.strip_prefix("pic:").map_or(&plain, |face| &faces[face]);
-                let mesh: Handle<Mesh> = server.load(GltfAssetLabel::Primitive { mesh: lod, primitive }.from_asset(path.clone()));
-                wanted.0.push(mesh.clone().untyped());
+            parts.collect()
+        });
+        lods.collect()
+    });
+    // лица знаков и вывесок: своя картинка у каждого
+    let title = |file: &str, face: &str| format!("{}-{face}", file.trim_end_matches(".glb"));
+    let mut wanted: Vec<String> = jobs.iter().flat_map(|(k, _, m)| m.parts.iter().flatten().filter_map(|p| p.strip_prefix("pic:")).map(|f| title(&k.file, f))).collect();
+    wanted.sort();
+    wanted.dedup();
+    let loaded = parallel(&wanted, |n| load(&world.assets.join(format!("textures/signs/{n}.png")), true, false, 8));
+    let faces: HashMap<String, Handle<SignLook>> = wanted.into_iter().zip(loaded).map(|(n, i)| (n, signs.add(SignLook { world: looks.world.clone(), picture: images.add(i) }))).collect();
+
+    let (mut placed, mut entities) = (0, 0);
+    for ((kind, near, _), model) in jobs.iter().zip(ready) {
+        placed += near.len();
+        let handles: Vec<Vec<Part<Handle<Mesh>>>> = model.into_iter().map(|l| l.into_iter().map(|(f, m, b)| (f, meshes.add(m), b)).collect()).collect();
+        for (lod, form, from, to, shade) in ranges(&kind.cls, kind.lod, handles.len(), false) {
+            for (face, mesh, aabb) in handles.get(lod).into_iter().flatten() {
+                let base = |p: &Place| (Mesh3d(mesh.clone()), transform(p), tag(p.tint), VisibilityRange::abrupt(from, to), *aabb, NoAutoAabb, NoCpuCulling);
+                if let Some(f) = face {
+                    // картинка видна до границы ступени 1 и тени не бросает
+                    if lod < 2 {
+                        let look = &faces[&title(&kind.file, f)];
+                        entities += near.len();
+                        commands.spawn_batch(near.iter().map(|p| (base(p), MeshMaterial3d(look.clone()), NotShadowCaster)).collect::<Vec<_>>());
+                    }
+                    continue;
+                }
+                let look: &Handle<PropLook> = &looks.props[form as usize];
                 entities += near.len();
-                commands.spawn_batch(near.iter().map(|p| (Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), transform(p), range.clone(), NoCpuCulling)).collect::<Vec<_>>());
+                if shade {
+                    commands.spawn_batch(near.iter().map(|p| (base(p), MeshMaterial3d(look.clone()))).collect::<Vec<_>>());
+                } else {
+                    commands.spawn_batch(near.iter().map(|p| (base(p), MeshMaterial3d(look.clone()), NotShadowCaster)).collect::<Vec<_>>());
+                }
             }
         }
     }
-    info!("предметов в радиусе {} м: {placed}, сущностей {entities}", world.radius);
+    info!("предметов в радиусе {} м: {placed}, сущностей {entities}, моделей {}, за {:.1} с", world.radius, jobs.len(), start.elapsed().as_secs_f32());
 }

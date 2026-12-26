@@ -4,19 +4,23 @@
 //! radius: сколько метров вокруг старта заселять предметами; shot: снять кадр и выйти.
 mod camera;
 mod car;
+mod dome;
 mod drive;
+mod glb;
+mod light;
+mod look;
+mod post;
 mod props;
 
 use bevy::{
     camera::visibility::NoCpuCulling,
     core_pipeline::prepass::DepthPrepass,
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
-    gltf::GltfPlugin,
-    light::CascadeShadowConfigBuilder,
-    mesh::{MeshCompressionArgs, MeshVertexAttribute, VertexFormat},
+    light::DirectionalLightShadowMap,
     prelude::*,
     render::{
         occlusion_culling::OcclusionCulling,
+        render_resource::TextureUsages,
         view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     },
     window::PresentMode,
@@ -27,19 +31,7 @@ use sputnik_core::{
 };
 use std::path::PathBuf;
 
-/// `_AX` в GLB: вид поверхности, качание на ветру, затенение, код коры и окон. Понадобится общему шейдеру.
-pub const ATTRIBUTE_AX: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAx", 770_204_001, VertexFormat::Unorm8x4);
-/// `_AN` у рельефа: гладкая нормаль и доля сглаживания света.
-pub const ATTRIBUTE_AN: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAn", 770_204_002, VertexFormat::Snorm8x4);
-/// `_AR` и `_AS` у дорог: место поперёк и вдоль, износ, край, устья.
-pub const ATTRIBUTE_AR: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAr", 770_204_003, VertexFormat::Float32x4);
-pub const ATTRIBUTE_AS: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAs", 770_204_004, VertexFormat::Float32x4);
-/// `_AE` у реки и озера: доля пути от середины к берегу.
-pub const ATTRIBUTE_AE: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAe", 770_204_005, VertexFormat::Float32);
-/// `_AF` у водопадов: поперёк, вдоль, доля пути вниз, крутизна.
-pub const ATTRIBUTE_AF: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAf", 770_204_006, VertexFormat::Float32x4);
-
-const HELP: &str = "WASD: езда, пробел: ручник, C: камера, R: на дорогу, I: полёт";
+const HELP: &str = "WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт";
 
 /// Чем занят игрок.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -98,22 +90,12 @@ fn main() {
     app.add_plugins(
         DefaultPlugins
             .set(WindowPlugin { primary_window: Some(Window { title: format!("СПУТНИК 2004, загрузка. {HELP}"), resolution: size.into(), present_mode, ..default() }), ..default() })
-            .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() })
-            .set(
-                // в файле они с подчёркиванием, но загрузчик его отбрасывает, хотя в документации 0.20.1 сказано иначе
-                // вершины сжимаются: место 8 байт вместо 12, цвет 4 вместо 16, нормаль 4 вместо 12
-                GltfPlugin { mesh_compression: MeshCompressionArgs::regular(), ..default() }
-                    .add_custom_vertex_attribute("AX", ATTRIBUTE_AX)
-                    .add_custom_vertex_attribute("AN", ATTRIBUTE_AN)
-                    .add_custom_vertex_attribute("AR", ATTRIBUTE_AR)
-                    .add_custom_vertex_attribute("AS", ATTRIBUTE_AS)
-                    .add_custom_vertex_attribute("AE", ATTRIBUTE_AE)
-                    .add_custom_vertex_attribute("AF", ATTRIBUTE_AF),
-            ),
+            .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() }),
     )
-    .add_plugins((FrameTimeDiagnosticsPlugin::default(), props::PropsPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
-    .insert_resource(ClearColor(Color::srgb(0.62, 0.74, 0.86)))
-    .insert_resource(GlobalAmbientLight { color: Color::srgb(0.80, 0.86, 1.0), brightness: 900.0, ..default() })
+    .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
+    .add_plugins((props::PropsPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
+    .insert_resource(ClearColor(Color::BLACK))
+    .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)
     .insert_resource(land)
     .insert_resource(player)
@@ -121,7 +103,7 @@ fn main() {
     .add_systems(Startup, stage)
     .add_systems(Update, speed);
     if let Some(path) = option("--shot") {
-        app.insert_resource(Shot { path, frames: 0, ready: None, taken: false }).add_systems(Update, shoot);
+        app.insert_resource(Shot { path, frames: 0, taken: false }).add_systems(Update, shoot);
     }
     app.run();
 }
@@ -142,24 +124,17 @@ fn speed(mut next: Local<f64>, time: Res<Time<Real>>, store: Res<DiagnosticsStor
     }
 }
 
-fn stage(mut commands: Commands, world: Res<Baked>) {
-    let p = Vec3::from_array(world.start.pos.map(|v| v as f32));
-    let dir = Vec3::new(world.start.dir[0] as f32, 0.0, world.start.dir[1] as f32);
+fn stage(mut commands: Commands) {
     commands.spawn((
-        Camera3d::default(),
+        // глубину читает постобработка
+        Camera3d { depth_texture_usages: (TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING).into(), ..default() },
         Projection::Perspective(PerspectiveProjection { fov: 58f32.to_radians(), near: 0.3, far: 14000.0, ..default() }),
-        Transform::from_translation(p - dir * 7.5 + Vec3::Y * 2.6 + dir.cross(Vec3::Y) * 2.0).looking_at(p + dir * 5.0 + Vec3::Y, Vec3::Y),
-        camera::Eye,
+        Transform::default(),
+        post::camera(),
         // отбор и отсечение считает видеокарта, закрытое холмами и домами не рисуется
         NoCpuCulling,
         DepthPrepass,
         OcclusionCulling,
-    ));
-    commands.spawn((
-        DirectionalLight { color: Color::srgb(1.0, 0.93, 0.80), illuminance: 9000.0, shadow_maps_enabled: true, ..default() },
-        Transform::from_xyz(-0.55, 0.62, 0.40).looking_at(Vec3::ZERO, Vec3::Y),
-        // две карты теней, как в игре: до 62 м и до 230 м
-        CascadeShadowConfigBuilder { num_cascades: 2, first_cascade_far_bound: 62.0, maximum_distance: 230.0, ..default() }.build(),
     ));
 }
 
@@ -167,25 +142,19 @@ fn stage(mut commands: Commands, world: Res<Baked>) {
 struct Shot {
     path: String,
     frames: u32,
-    /// Когда загрузилось всё, что просили.
-    ready: Option<f64>,
     taken: bool,
 }
 
-fn shoot(mut shot: ResMut<Shot>, mut commands: Commands, server: Res<AssetServer>, wanted: Res<props::Wanted>, time: Res<Time<Real>>) {
-    let now = time.elapsed_secs_f64();
-    let Some(ready) = shot.ready else {
-        let failed = wanted.0.iter().filter(|h| server.load_state(*h).is_failed()).count();
-        if wanted.0.iter().filter(|h| server.is_loaded_with_dependencies(*h)).count() + failed == wanted.0.len() {
-            info!("мир загружен за {now:.0} с: сеток и сцен {}, не открылось {failed}", wanted.0.len());
-            shot.ready = Some(now);
-        }
-        return;
-    };
+/// Снимок после того, как соберутся шейдеры и уедут на видеокарту сетки.
+fn shoot(mut shot: ResMut<Shot>, mut commands: Commands, pipelines: Res<post::Waiting>, time: Res<Time<Real>>) {
     shot.frames += 1;
-    // первые кадры уходят на сборку шейдеров
-    if !shot.taken && (shot.frames >= 20 || (shot.frames >= 4 && now - ready > 15.0)) {
+    let left = pipelines.left();
+    if shot.frames % 10 == 1 {
+        info!("кадр {}, {:.0} с, шейдеров в работе {left}", shot.frames, time.elapsed_secs());
+    }
+    if !shot.taken && shot.frames >= 8 && left == 0 {
         shot.taken = true;
+        info!("снимок на кадре {}, {:.0} с", shot.frames, time.elapsed_secs());
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(shot.path.clone())).observe(|_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
             exit.write(AppExit::Success);
         });

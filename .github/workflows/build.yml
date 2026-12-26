@@ -15,6 +15,12 @@ jobs:
       group: linux-${{ github.ref }}
       cancel-in-progress: true
     timeout-minutes: 60
+    # запись нужна только для отчёта в ветку ci этого же репозитория
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - name: Библиотеки
@@ -33,7 +39,7 @@ jobs:
       - name: Шейдеры
         run: cargo fetch --locked && CARGO_TARGET_DIR=target/shadercheck cargo run --manifest-path tools/shadercheck/Cargo.toml
       - name: Сборка
-        run: cargo build --profile play -p sputnik
+        run: mkdir -p shots && cargo build --profile play -p sputnik 2>&1 | tee shots/build.txt
       # библиотеки сохраняются и тогда, когда в самой игре ошибка: их сборка занимает полчаса
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
@@ -44,9 +50,17 @@ jobs:
           key: linux-2-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
       - name: Сверка с браузерной игрой
         if: ${{ !cancelled() }}
-        run: cargo test --profile play -p sputnik_core
+        run: cargo test --profile play -p sputnik_core -- --nocapture 2>&1 | tee shots/tests.txt
       - name: Кадры
-        run: bash tools/shots.sh
+        run: bash tools/shots.sh 2>&1 | tee shots/shots.txt
+      - name: Отчёт в ветку ci
+        if: ${{ !cancelled() }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_SHA ${{ job.status }}" > shots/result.txt
+          cd shots && git init -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm "отчёт $GITHUB_SHA"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" ci
       - uses: actions/upload-artifact@v7
         if: always()
         with:
