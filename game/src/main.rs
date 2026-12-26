@@ -10,6 +10,8 @@ mod drive;
 mod far;
 mod fx;
 mod glb;
+mod fauna;
+mod fleet;
 mod light;
 mod look;
 mod post;
@@ -34,7 +36,7 @@ use sputnik_core::{
 };
 use std::path::PathBuf;
 
-const HELP: &str = "WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт";
+const HELP: &str = "WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт, Enter: пересесть, B: прицеп";
 
 /// Чем занят игрок.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -98,6 +100,7 @@ fn main() {
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
     .add_plugins((props::PropsPlugin, cards::CardsPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
     .insert_resource(ClearColor(Color::BLACK))
+    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)
     .insert_resource(land)
@@ -122,7 +125,7 @@ fn speed(mut next: Local<f64>, time: Res<Time<Real>>, store: Res<DiagnosticsStor
         for mut w in &mut windows {
             let car = &player.car;
             let gear = if car.gear == 0 { "R".into() } else { car.gear.to_string() };
-            w.title = format!("СПУТНИК 2004: {fps:.0} к/с, {:.1} мс | {:.0} км/ч, передача {gear}, {:.0} об/мин | {}", 1000.0 / fps.max(0.001), car.speed() * 3.6, car.rpm, if player.hint.is_empty() { HELP } else { player.hint });
+            w.title = format!("СПУТНИК 2004: {fps:.0} к/с, {:.1} мс | {:.0} км/ч, передача {gear}, {:.0} об/мин | {}", 1000.0 / fps.max(0.001), car.speed() * 3.6, car.rpm, if player.hint.is_empty() { HELP } else { &player.hint });
         }
     }
 }

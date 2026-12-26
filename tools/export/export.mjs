@@ -13,7 +13,7 @@ const run = (file, ...args) => new Promise((ok, no) => { const p = spawn(process
 const parts = Math.max(1, Math.min(4, os.cpus().length - 1)), golden = path.join(here, '../../crates/core/tests/golden');
 await run('signs.mjs', src, out, ...(process.argv[4] ? [process.argv[4]] : [])).catch((e) => console.log('Вывески останутся белыми:', e.message));
 await Promise.all([run('sound.mjs', src, out), run('textures.mjs', src, out), run('vehicles.mjs', src, out)]);
-await Promise.all([run('world.mjs', src, out), run('golden.mjs', src, golden)]);
+await Promise.all([run('world.mjs', src, out), run('golden.mjs', src, golden), run('fleet.mjs', src, golden), run('animals.mjs', src, out)]);
 await Promise.all(Array.from({ length: parts }, (_, i) => run('models.mjs', src, out, i, parts)));
 const list = Array.from({ length: parts }, (_, i) => JSON.parse(fs.readFileSync(path.join(out, '../.export', `models-${i}.json`), 'utf8'))).flat().sort((a, b) => a.file.localeCompare(b.file, 'en'));
 fs.writeFileSync(path.join(out, 'models/index.json'), JSON.stringify(list, null, 1)); console.log(`Готово за ${Math.round((Date.now() - T0) / 1000)} с: моделей ${list.length}, папка ${out}`);

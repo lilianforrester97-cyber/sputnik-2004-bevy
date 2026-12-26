@@ -2,13 +2,14 @@
 use crate::{Baked, Mode, option};
 use bevy::{input::gamepad::Gamepad, prelude::*};
 use sputnik_core::{
+    fleet::Ride,
     kit::{clamp, lerp},
     land::water_at,
     map::{Drive, Map, SIZE},
     vec::{Quat as Q, V3},
     vehicle::{Car, Colliders, Input, Passport, Weather},
 };
-use std::{collections::HashMap, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
 pub struct DrivePlugin;
 impl Plugin for DrivePlugin {
@@ -17,7 +18,8 @@ impl Plugin for DrivePlugin {
             .init_resource::<Controls>()
             .init_resource::<Air>()
             .add_systems(PreUpdate, read_input.after(bevy::input::InputSystems))
-            .add_systems(FixedUpdate, step.run_if(in_mode(Mode::Drive)))
+            // порядок игры: своя машина, трафик с ударами по ней, спасение, подсказки
+            .add_systems(FixedUpdate, (step.run_if(in_mode(Mode::Drive)), crate::fleet::tick, home, crate::fleet::hint).chain())
             .add_systems(Update, (keys, blend).chain().in_set(Blend));
     }
 }
@@ -67,24 +69,34 @@ impl Pose {
         Pose { p: c.p, q: c.q, v: c.v, wheels: c.wheels.iter().map(|w| (w.comp - c.pass.droop, w.spin)).collect(), steer: c.steer, lean: c.lean }
     }
     pub fn mix(&self, b: &Pose, t: f64) -> Pose {
-        let d = self.q.x * b.q.x + self.q.y * b.q.y + self.q.z * b.q.z + self.q.w * b.q.w;
-        let k = if d < 0.0 { -1.0 } else { 1.0 };
-        let q = |a: f64, b: f64| lerp(a, b * k, t);
         Pose {
             p: self.p + (b.p - self.p) * t,
-            q: Q { x: q(self.q.x, b.q.x), y: q(self.q.y, b.q.y), z: q(self.q.z, b.q.z), w: q(self.q.w, b.q.w) }.norm(),
+            q: turn(self.q, b.q, t),
             v: self.v + (b.v - self.v) * t,
             wheels: self.wheels.iter().zip(&b.wheels).map(|(a, b)| (lerp(a.0, b.0, t), lerp(a.1, b.1, t))).collect(),
             steer: lerp(self.steer, b.steer, t),
             lean: lerp(self.lean, b.lean, t),
         }
     }
+    /// Точка на земле под центром масс.
+    pub fn ground(&self, pass: &Passport) -> V3 {
+        self.p - self.q.rot(V3::Y) * pass.h
+    }
+}
+
+/// Поворот между a и b.
+pub fn turn(a: Q, b: Q, t: f64) -> Q {
+    let k = if a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0 { -1.0 } else { 1.0 };
+    let q = |a: f64, b: f64| lerp(a, b * k, t);
+    Q { x: q(a.x, b.x), y: q(a.y, b.y), z: q(a.z, b.z), w: q(a.w, b.w) }.norm()
 }
 
 #[derive(Resource)]
 pub struct Player {
     pub car: Car,
     pub id: String,
+    /// Цвет, комплектация и грязь: остаются на машине, когда из неё пересели.
+    pub ride: Ride,
     was: Pose,
     now: Pose,
     /// Плавное положение для этого кадра.
@@ -93,7 +105,7 @@ pub struct Player {
     pub jumped: bool,
     water: f64,
     flip: f64,
-    pub hint: &'static str,
+    pub hint: Cow<'static, str>,
 }
 
 impl Player {
@@ -101,7 +113,7 @@ impl Player {
         let mut car = Car::new(land.cars[id].clone());
         car.place(&land.map, 0, 40.0, 1.78, 1.0);
         let pose = Pose::of(&car);
-        Player { car, id: id.into(), was: pose.clone(), now: pose.clone(), pose, jumped: true, water: 0.0, flip: 0.0, hint: "" }
+        Player { car, id: id.into(), ride: Ride { id: id.into(), ..default() }, was: pose.clone(), now: pose.clone(), pose, jumped: true, water: 0.0, flip: 0.0, hint: "".into() }
     }
     /// После перестановки: без размазывания между старым и новым местом.
     pub fn snap(&mut self) {
@@ -109,7 +121,7 @@ impl Player {
         self.was = self.now.clone();
         self.pose = self.now.clone();
         self.jumped = true;
-        self.hint = "";
+        self.hint = "".into();
         self.water = 0.0;
         self.flip = 0.0;
     }
@@ -172,19 +184,25 @@ fn read_input(keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>, mut c: Res
 }
 
 fn step(land: Res<Land>, air: Res<Air>, c: Res<Controls>, time: Res<Time>, mut pl: ResMut<Player>) {
+    pl.car.update(time.delta_secs_f64(), c.input, air.0, &*land.map, &land.col);
+}
+
+/// После ударов о трафик место машины окончательное. Заблудившаяся возвращается на дорогу.
+fn home(land: Res<Land>, c: Res<Controls>, mode: Res<Mode>, time: Res<Time>, mut pl: ResMut<Player>) {
     let pl = &mut *pl;
     let dt = time.delta_secs_f64();
-    pl.car.update(dt, c.input, air.0, &*land.map, &land.col);
     pl.was = std::mem::replace(&mut pl.now, Pose::of(&pl.car));
-
-    /* заблудившаяся машина возвращается на дорогу */
+    if *mode != Mode::Drive {
+        pl.hint = "".into();
+        return;
+    }
     let car = &pl.car;
     let (o, sp): (Drive, f64) = (land.map.drive(car.p.x, car.p.z), car.speed());
     let deep = water_at(car.p.x, car.p.z) - (car.p.y - car.pass.h);
     pl.water = if deep > 0.75 { pl.water + dt } else { 0.0 };
     pl.flip = if car.u.y < 0.35 && sp < 2.0 { pl.flip + dt } else { 0.0 };
     let lost = pl.water > 1.4 || car.p.x.abs() > SIZE[0] - 40.0 || car.p.z.abs() > SIZE[1] - 40.0 || car.p.y < o.h - 4.0 || !(car.p.x + car.v.x).is_finite();
-    pl.hint = if pl.flip > 1.5 || (o.d.abs() > 14.0 && sp < 1.2 && (c.input.throttle > 0.5 || pl.water > 0.0)) { "Нажмите R, чтобы вернуться на дорогу" } else { "" };
+    pl.hint = if pl.flip > 1.5 || (o.d.abs() > 14.0 && sp < 1.2 && (c.input.throttle > 0.5 || pl.water > 0.0)) { "Нажмите R, чтобы вернуться на дорогу" } else { "" }.into();
     if lost {
         if !car.p.x.is_finite() {
             pl.car.stand(0.0, 0.0, 0.0, 0.0);
