@@ -7,6 +7,7 @@ use crate::{
     car::Panel,
     drive::{Land, Player, in_mode},
     light::Skies,
+    ui::{Beep, Say},
 };
 use bevy::{prelude::*, window::WindowOccluded};
 use cpal::{
@@ -78,7 +79,6 @@ impl Sound {
         self.station()
     }
     /// Включить или выключить радио.
-    #[allow(dead_code)] // для меню
     pub fn radio(&mut self, on: bool) {
         self.on = on;
     }
@@ -136,9 +136,17 @@ impl Around {
 }
 
 /// N следующая станция, H или правый стик гудок.
-fn keys(keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>, time: Res<Time<Real>>, mode: Res<Mode>, mut sound: ResMut<Sound>) {
-    if keys.just_pressed(KeyCode::KeyN) {
-        info!("радио: {}", sound.next());
+fn keys(keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>, time: Res<Time<Real>>, mode: Res<Mode>, mut sound: ResMut<Sound>, mut say: MessageWriter<Say>, mut beep: MessageReader<Beep>) {
+    if keys.just_pressed(KeyCode::KeyN) && matches!(*mode, Mode::Drive | Mode::Fly) {
+        say.write(Say(sound.next().into()));
+    }
+    for b in beep.read() {
+        sound.ui(match b {
+            Beep::Hover => Ui::Hover,
+            Beep::Click => Ui::Click,
+            Beep::Open => Ui::Open,
+            Beep::Shutter => Ui::Shutter,
+        });
     }
     if keys.just_pressed(KeyCode::KeyL) && *mode == Mode::Drive {
         sound.ui(Ui::Click);
@@ -158,6 +166,9 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>, time: Res<Time<R
 /// Меню и пауза приглушают мотор: когда появятся в `Mode`, дописать сюда.
 fn mood(m: Mode) -> sputnik_mixer::Mode {
     match m {
+        Mode::Menu => sputnik_mixer::Mode::Menu,
+        Mode::Pause | Mode::Map => sputnik_mixer::Mode::Pause,
+        Mode::Photo => sputnik_mixer::Mode::Photo,
         Mode::Drive | Mode::Fly => sputnik_mixer::Mode::Drive,
     }
 }

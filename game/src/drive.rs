@@ -20,7 +20,7 @@ impl Plugin for DrivePlugin {
             .add_systems(PreUpdate, read_input.after(bevy::input::InputSystems))
             // порядок игры: своя машина, трафик с ударами по ней, спасение, подсказки
             .add_systems(FixedUpdate, (step.run_if(in_mode(Mode::Drive)), crate::fleet::tick, home, crate::fleet::hint).chain())
-            .add_systems(Update, (keys, blend).chain().in_set(Blend));
+            .add_systems(Update, (keys, blend.run_if(in_mode(Mode::Drive))).chain().in_set(Blend));
     }
 }
 

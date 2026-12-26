@@ -121,3 +121,29 @@ jobs:
           name: sputnik-windows
           path: out
           retention-days: 14
+  # готовый архив для владельца: программа и данные мира из одной правки
+  archive:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: sputnik-windows
+          path: pack
+      - name: Архив
+        run: |
+          cp -r assets tools/win/* pack/
+          cd pack && test -s sputnik.exe
+          7z a -mx=9 -md=128m -ms=on ../sputnik-2004-bevy.7z . '-xr!index-*.json' | tail -4
+          ls -la .. && sha256sum ../sputnik-2004-bevy.7z
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sputnik-2004-bevy
+          path: sputnik-2004-bevy.7z
+          compression-level: 0
+          retention-days: 7

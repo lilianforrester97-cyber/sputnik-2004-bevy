@@ -10,9 +10,10 @@ use crate::{
 use bevy::prelude::*;
 use sputnik_core::{
     fauna::Herds,
-    fleet::{Fleet, Stands, TRAILER, Trailer},
+    fleet::{Fleet, Ride, Stands, TRAILER, Trailer},
     fleet_traffic::Traffic,
     kit::{Rand, clamp, lerp},
+    map::Map,
     vec::{Quat as Q, V3},
     vehicle::{Car, Passport},
 };
@@ -46,6 +47,48 @@ pub struct Convoy {
     /// Что случилось: видно в подсказке пару секунд.
     note: Cow<'static, str>,
     note_for: f64,
+}
+
+/// То, что делают меню и гараж.
+impl Convoy {
+    /// Сесть в машину `pass` на том же месте. Прицеп переходит к ней, если она может его везти, иначе остаётся стоять.
+    pub fn change(&mut self, pl: &mut Player, pass: std::sync::Arc<Passport>) -> bool {
+        let (x, y, z, yaw) = (pl.car.p.x, pl.car.p.y - pl.car.pass.h, pl.car.p.z, (-pl.car.f.z).atan2(pl.car.f.x));
+        let behind = self.fleet.unhitch(&mut pl.car);
+        pl.id = pass.id.clone();
+        pl.ride = Ride { id: pass.id.clone(), ..default() };
+        pl.car.setup(pass);
+        pl.car.stand(x, y + 0.05, z, yaw);
+        let pulls = pl.car.pass.hitch.is_some();
+        if let Some(i) = behind.filter(|_| pulls) {
+            self.fleet.hitch(&mut pl.car, i);
+            pl.car.pull();
+        }
+        pl.snap();
+        behind.is_none() || pulls
+    }
+    /// Прицеп из гаража: -1 никакого, 0 пустой, 1 полог, 2 тент, 3 дрова. Ложь: машина прицеп не возит.
+    pub fn give(&mut self, pl: &mut Player, map: &Map, kind: i32) -> bool {
+        if kind >= 0 && pl.car.pass.hitch.is_none() {
+            return false;
+        }
+        self.fleet.drop_towed(&mut pl.car);
+        if kind >= 0 && let Some(i) = self.fleet.add_trailer(map, pl.car.p.x, pl.car.p.z, 0.0, kind as usize) {
+            self.fleet.hitch(&mut pl.car, i);
+            pl.car.pull();
+        }
+        true
+    }
+    /// Какой прицеп за машиной: -1, если никакого.
+    pub fn towed(&self) -> i32 {
+        self.fleet.towed().map_or(-1, |t| t.opt as i32)
+    }
+    /// Мойка моет и прицеп.
+    pub fn wash(&mut self, pl: &mut Player, dust: bool, mud: bool) {
+        let clean = |d: &mut [f64; 2]| *d = [if dust { 0.0 } else { d[0] }, if mud { 0.0 } else { d[1] }];
+        clean(&mut pl.ride.dirt);
+        self.fleet.trailers.iter_mut().filter(|t| t.body.is_none()).for_each(|t| clean(&mut t.dirt));
+    }
 }
 
 /// Два последних шага.
@@ -120,7 +163,7 @@ fn settle(mut commands: Commands, world: Res<Baked>, mut land: ResMut<Land>) {
 }
 
 fn lives(mode: Mode) -> bool {
-    matches!(mode, Mode::Drive | Mode::Fly)
+    matches!(mode, Mode::Menu | Mode::Drive | Mode::Fly)
 }
 
 /// Прицеп стоит сам или едет за игроком.

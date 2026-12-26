@@ -263,6 +263,12 @@ impl Fleet {
         self.trailers[i].body = Some(t);
         Some(i)
     }
+    /// Убрать прицеп, который едет за машиной.
+    pub fn drop_towed(&mut self, car: &mut Car) {
+        if car.tow.take().is_some() {
+            self.trailers.retain(|t| t.body.is_some());
+        }
+    }
     /// Какой прицеп сейчас за машиной.
     pub fn towed(&self) -> Option<&Trailer> {
         self.trailers.iter().find(|t| t.body.is_none())

@@ -650,9 +650,9 @@ impl Machine {
 pub struct Panel {
     /// 0 выключены, 1 ближний, 2 дальний
     pub lights: u8,
-    auto_lights: bool,
-    left: bool,
-    right: bool,
+    pub auto_lights: bool,
+    pub left: bool,
+    pub right: bool,
     hazard: bool,
     clock: f32,
     /// 0 выключены, 1, 2 быстрые
@@ -669,10 +669,14 @@ impl Panel {
     pub fn blink(&self) -> bool {
         (self.left || self.right || self.hazard) && self.clock % 0.72 < 0.38
     }
+    /// Горят ли сейчас левые и правые поворотники.
+    pub fn turns(&self) -> (bool, bool) {
+        (self.blink() && (self.left || self.hazard), self.blink() && (self.right || self.hazard))
+    }
     /// Что горит сейчас. Прицеп повторяет.
     pub fn shown(&self, player: &Player) -> Lights {
-        let blink = self.clock % 0.72 < 0.38;
-        Lights { on: self.lights, brake: player.car.brake > 0.05, left: blink && (self.left || self.hazard), right: blink && (self.right || self.hazard), reverse: player.car.gear == 0 }
+        let (left, right) = self.turns();
+        Lights { on: self.lights, brake: player.car.brake > 0.05, left, right, reverse: player.car.gear == 0 }
     }
 }
 
@@ -749,7 +753,6 @@ fn follow(player: Res<Player>, own: Res<Own>, mut places: Query<&mut Transform>)
     m.place(&Stance { p: pose.ground(pass), q: pose.q, steer: pose.steer, lean: pose.lean, roll: 0.0, pitch: 0.0 }, wheel, &mut places);
 }
 
-/// Лампы машины и свет от них на дороге.
 /// Пыль и грязь на своей машине: копятся от дороги, смываются дождём и водой. Показ догоняет настоящее плавно.
 #[derive(Resource, Default)]
 pub struct Soiling {
@@ -759,9 +762,10 @@ pub struct Soiling {
     dip: f64,
 }
 
-fn soil(time: Res<Time>, skies: Res<Skies>, mut player: ResMut<Player>, mut s: ResMut<Soiling>) {
+fn soil(time: Res<Time>, real: Res<Time<Real>>, mode: Res<Mode>, skies: Res<Skies>, mut player: ResMut<Player>, mut s: ResMut<Soiling>) {
     let e = &skies.sky.env;
-    let dt = time.delta_secs_f64().min(0.05);
+    // машина пачкается и сохнет только в езде, а мойку видно и на паузе
+    let dt = if *mode == Mode::Drive { time.delta_secs_f64().min(0.05) } else { 0.0 };
     let sp = player.car.speed();
     let ground = player.car.wheels.iter().find(|w| w.ground).map(|w| w.surface);
     let k = smooth(1.5, 16.0, sp) * dt;
@@ -794,14 +798,14 @@ fn soil(time: Res<Time>, skies: Res<Skies>, mut player: ResMut<Player>, mut s: R
     }
     let to = [*dust, *mud];
     for i in 0..2 {
-        s.shown[i] += (to[i] - s.shown[i]) * (1.0 - (-2.5 * dt).exp());
+        s.shown[i] += (to[i] - s.shown[i]) * (1.0 - (-2.5 * real.delta_secs_f64().min(0.05)).exp());
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn shine(soiling: Res<Soiling>, eye: Single<&Transform, With<Eye>>, player: Res<Player>, panel: Res<Panel>, skies: Res<Skies>, garage: Option<ResMut<Garage>>, own: Res<Own>, mut lamps: ResMut<Lamps>) {
     let (Some(mut garage), Some((_, m))) = (garage, &own.0) else { return };
-    let (pose, pass, ride) = (&player.pose, &player.car.pass, &player.ride);
+    let (pose, pass) = (&player.pose, &player.car.pass);
     let night = skies.sky.env.night;
     let ground = pose.ground(pass);
     let l = panel.shown(&player);

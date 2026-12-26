@@ -136,7 +136,7 @@ fn place(t: &mut Transform, s: &Spot) {
 /// Звери думают раз в кадр, как в игре: скорость у них мала, шаг физики им не нужен.
 fn live(time: Res<Time>, mode: Res<Mode>, land: Res<Land>, player: Res<Player>, mut wild: ResMut<Wild>, eye: Single<&Transform, With<Eye>>, mut bodies: Query<(&mut Transform, &mut Visibility, Option<&mut Mesh3d>), Without<Eye>>) {
     let wild = &mut *wild;
-    let dt = if matches!(*mode, Mode::Drive | Mode::Fly) { time.delta_secs_f64().min(0.05) } else { 0.0 };
+    let dt = if matches!(*mode, Mode::Menu | Mode::Drive | Mode::Fly) { time.delta_secs_f64().min(0.05) } else { 0.0 };
     let camera = V3 { x: eye.translation.x as f64, y: eye.translation.y as f64, z: eye.translation.z as f64 };
     wild.fauna.update(dt, (player.pose.p, player.pose.v), camera, &land.map, &land.col);
     let swap = |now: Option<Mut<Mesh3d>>, want: Option<&Handle<Mesh>>| {

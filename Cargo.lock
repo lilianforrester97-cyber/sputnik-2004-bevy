@@ -4372,6 +4372,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sputnik_core",
+ "sputnik_draw",
  "sputnik_mixer",
 ]
 
@@ -4381,6 +4382,16 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "sputnik_draw"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sputnik_core",
+ "swash",
 ]
 
 [[package]]

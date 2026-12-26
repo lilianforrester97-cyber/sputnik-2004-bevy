@@ -1,0 +1,11 @@
+[package]
+name = "sputnik_draw"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+sputnik_core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# та же версия и те же признаки, что у bevy_text: отдельно ничего не собирается
+swash = "0.2.11"
