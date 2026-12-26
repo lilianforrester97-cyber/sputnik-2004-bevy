@@ -1,18 +1,20 @@
 //! Просмотрщик запечённого мира «Спутник 2004» и точка входа будущей игры.
 //! Показывает карту, предметы и BMW на тракте, летать мышью и WASD. Своих шейдеров, неба и физики здесь ещё нет.
 //!
-//! cargo run -p sputnik -- [--radius 900] [--assets папка] [--size 1280x720] [--shot кадр.png]
+//! cargo run -p sputnik -- [--radius 900] [--assets папка] [--size 1280x720] [--novsync] [--shot кадр.png]
 //! radius: сколько метров вокруг старта заселять предметами; shot: снять кадр и выйти.
 mod car;
 mod props;
 
 use bevy::{
     camera_controller::free_camera::{FreeCamera, FreeCameraPlugin},
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     gltf::GltfPlugin,
     light::CascadeShadowConfigBuilder,
     mesh::{MeshVertexAttribute, VertexFormat},
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
+    window::PresentMode,
 };
 use sputnik_core::{
     data::Layout,
@@ -31,6 +33,8 @@ pub const ATTRIBUTE_AS: MeshVertexAttribute = MeshVertexAttribute::new("SputnikA
 pub const ATTRIBUTE_AE: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAe", 770_204_005, VertexFormat::Float32);
 /// `_AF` у водопадов: поперёк, вдоль, доля пути вниз, крутизна.
 pub const ATTRIBUTE_AF: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAf", 770_204_006, VertexFormat::Float32x4);
+
+const HELP: &str = "Правая кнопка мыши: смотреть, WASD, Q, E: летать, Shift: быстрее";
 
 #[derive(Resource)]
 pub struct Baked {
@@ -65,10 +69,12 @@ fn main() {
     let start = roads[0].at(40.0, 1.78);
     let radius = option("--radius").and_then(|v| v.parse().ok()).unwrap_or(900.0);
     let size = option("--size").and_then(|v| { let (w, h) = v.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?)) }).unwrap_or((1280u32, 720u32));
+    // без ограничения частотой монитора видно настоящую скорость
+    let present_mode = if std::env::args().any(|a| a == "--novsync") { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync };
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
-            .set(WindowPlugin { primary_window: Some(Window { title: "СПУТНИК 2004, просмотр. Правая кнопка мыши: смотреть, WASD, Q, E: летать, Shift: быстрее".into(), resolution: size.into(), ..default() }), ..default() })
+            .set(WindowPlugin { primary_window: Some(Window { title: format!("СПУТНИК 2004, загрузка. {HELP}"), resolution: size.into(), present_mode, ..default() }), ..default() })
             .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() })
             .set(
                 // в файле они с подчёркиванием, но загрузчик его отбрасывает, хотя в документации 0.20.1 сказано иначе
@@ -81,15 +87,30 @@ fn main() {
                     .add_custom_vertex_attribute("AF", ATTRIBUTE_AF),
             ),
     )
-    .add_plugins((FreeCameraPlugin, props::PropsPlugin, car::CarPlugin))
+    .add_plugins((FrameTimeDiagnosticsPlugin::default(), FreeCameraPlugin, props::PropsPlugin, car::CarPlugin))
     .insert_resource(ClearColor(Color::srgb(0.62, 0.74, 0.86)))
     .insert_resource(GlobalAmbientLight { color: Color::srgb(0.80, 0.86, 1.0), brightness: 900.0, ..default() })
     .insert_resource(Baked { assets, layout, start, radius })
-    .add_systems(Startup, stage);
+    .add_systems(Startup, stage)
+    .add_systems(Update, speed);
     if let Some(path) = option("--shot") {
         app.insert_resource(Shot { path, frames: 0, ready: None, taken: false }).add_systems(Update, shoot);
     }
     app.run();
+}
+
+/// Кадры в секунду и время кадра в заголовке окна.
+fn speed(mut next: Local<f64>, time: Res<Time<Real>>, store: Res<DiagnosticsStore>, mut windows: Query<&mut Window>) {
+    let now = time.elapsed_secs_f64();
+    if now < *next {
+        return;
+    }
+    *next = now + 0.5;
+    if let Some(fps) = store.get(&FrameTimeDiagnosticsPlugin::FPS).and_then(|d| d.smoothed()) {
+        for mut w in &mut windows {
+            w.title = format!("СПУТНИК 2004: {fps:.0} к/с, {:.1} мс. {HELP}", 1000.0 / fps.max(0.001));
+        }
+    }
 }
 
 fn stage(mut commands: Commands, world: Res<Baked>) {
