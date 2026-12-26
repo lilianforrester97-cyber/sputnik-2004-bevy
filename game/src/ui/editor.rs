@@ -83,6 +83,8 @@ enum Lit {
     Tab(Tab),
     Always,
     Never,
+    /// Строка списка: без своего фона.
+    Row,
 }
 #[derive(Component)]
 struct Thumb(Slider);
@@ -125,7 +127,7 @@ impl Make<'_, '_, '_> {
     }
     /// Ряд кнопок с переносом.
     fn row(&mut self, to: Entity) -> Entity {
-        self.node(to, Node { flex_wrap: FlexWrap::Wrap, column_gap: px(6), row_gap: px(6), ..default() })
+        self.node(to, Node { flex_wrap: FlexWrap::Wrap, column_gap: px(6), row_gap: px(6), flex_shrink: 0.0, ..default() })
     }
     fn button(&mut self, to: Entity, s: &str, push: Push, lit: Lit) -> Entity {
         let node = Node { padding: UiRect::axes(px(9), px(5)), border_radius: BorderRadius::all(px(3)), ..default() };
@@ -140,9 +142,12 @@ impl Make<'_, '_, '_> {
     fn part(&mut self, to: Entity) -> Entity {
         let n = Node { flex_direction: FlexDirection::Column, row_gap: px(7), padding: UiRect::top(px(10)), flex_shrink: 0.0, ..default() };
         let e = self.node(to, n);
-        let line = Node { position_type: PositionType::Absolute, top: px(0), left: px(0), right: px(0), height: px(1), ..default() };
-        self.c.spawn((line, Make::paint(Ink(INK.0, 0.18), On::Back), ChildOf(e)));
+        self.line(e);
         e
+    }
+    fn line(&mut self, to: Entity) {
+        let line = Node { position_type: PositionType::Absolute, top: px(0), left: px(0), right: px(0), height: px(1), ..default() };
+        self.c.spawn((line, Make::paint(Ink(INK.0, 0.18), On::Back), ChildOf(to)));
     }
     fn slider(&mut self, to: Entity, name: &str, s: Slider) {
         let row = self.node(to, Node { align_items: AlignItems::Center, column_gap: px(8), ..default() });
@@ -250,6 +255,7 @@ fn press(
     ui: Res<Ui>,
 ) {
     let p = &mut *p;
+    ed.deaf = ed.typing;
     let at = window.as_ref().and_then(|w| w.physical_cursor_position()).filter(|_| !ui.still);
     let inside = |node: &ComputedNode, place: &UiGlobalTransform, clip: Option<&CalculatedClip>| at.is_some_and(|c| node.contains_point(*place, c) && clip.is_none_or(|k| k.contains_point(c)));
     let under = |b: Box| boxes.iter().find(|q| *q.1 == b && inside(q.2, q.3, q.4)).map(|q| q.0);
@@ -285,8 +291,9 @@ fn press(
     }
     if wheel.delta.y != 0.0 && ed.over {
         // список едет сам, вся панель под остальным
-        if let Some(mut s) = under(Box::List).or(under(Box::Pane)).and_then(|e| scrolls.get_mut(e).ok()) {
-            s.0.y = (s.0.y - wheel.delta.y.signum() * 60.0).max(0.0);
+        if let Some((mut s, node)) = under(Box::List).or(under(Box::Pane)).and_then(|e| Some((scrolls.get_mut(e).ok()?, boxes.get(e).ok()?.2))) {
+            // узел знает, где прокрутка на самом деле остановилась
+            s.0.y = (node.scroll_position.y * node.inverse_scale_factor - wheel.delta.y.signum() * 60.0).max(0.0);
         }
     }
 
@@ -302,18 +309,21 @@ fn press(
         }
     }
 
+    ed.deaf |= ed.typing;
+
     for (e, lit, push, mut paint) in &mut looks {
         let on = match lit {
             Lit::Wipe(v) => ed.desk.wipe == *v,
             Lit::Deep(v) => ed.desk.deep == *v,
             Lit::Tab(t) => p.tab == *t,
             Lit::Always => true,
-            Lit::Never => false,
+            Lit::Never | Lit::Row => false,
         };
         let ink = match push {
             Push::Bar(_) => continue,
             Push::Find => Ink(FIELD.0, if ed.typing { 1.0 } else { 0.8 }),
             _ if on => Ink([194.0, 53.0, 23.0], if hot == Some(e) { 1.0 } else { 0.9 }),
+            _ if *lit == Lit::Row => Ink(INK.0, if hot == Some(e) { 0.16 } else { 0.0 }),
             _ => Ink(INK.0, if hot == Some(e) { 0.22 } else { 0.10 }),
         };
         if paint.ink != ink {
@@ -335,6 +345,7 @@ fn chosen(mut commands: Commands, fonts: Res<Fonts>, world: Res<Baked>, ed: Res<
     let Some((to, _)) = boxes.iter().find(|b| *b.1 == Box::Chosen) else { return };
     commands.entity(to).despawn_related::<Children>();
     let mut m = Make { c: &mut commands, fonts: &fonts };
+    m.line(to);
     if d.wipe {
         m.dim(to, "Зажмите левую кнопку и ведите по земле. Колесо меняет размер кисти");
         m.slider(to, "Кисть", Slider::Brush);
@@ -440,7 +451,7 @@ fn list(mut commands: Commands, fonts: Res<Fonts>, world: Res<Baked>, land: Res<
     let mut m = Make { c: &mut commands, fonts: &fonts };
     for (name, d) in all {
         let node = Node { padding: UiRect::axes(px(9), px(3)), flex_shrink: 0.0, ..default() };
-        let e = m.c.spawn((Push::Ask(d), Lit::Never, node, Make::paint(Ink(INK.0, 0.0), On::Back), ChildOf(to))).id();
+        let e = m.c.spawn((Push::Ask(d), Lit::Row, node, Make::paint(Ink(INK.0, 0.0), On::Back), ChildOf(to))).id();
         m.text(e, &name, 14.0, INK);
     }
 }

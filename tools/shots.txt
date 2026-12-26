@@ -11,4 +11,5 @@ pauza --screen pause --place trakt:300 --time 12 --weather clear --radius 200
 garazh --screen garage --place trakt:300 --time 12 --weather clear --radius 200
 nastroyki --screen settings --place trakt:300 --time 12 --weather clear --radius 200
 karta --screen map --place trakt:300 --time 12 --weather clear --radius 200
+redaktor --screen edit --place trakt:300 --time 12 --weather clear --radius 400
 vsya-karta --place trakt:2300 --time 12 --weather clear

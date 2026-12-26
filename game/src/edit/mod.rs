@@ -37,9 +37,12 @@ pub struct EditPlugin;
 impl Plugin for EditPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<stage::Stage>()
-            .add_systems(Startup, (begin, stage::prepare))
+            // begin может разрезать забор: номера препятствий считаются раньше
+            .add_systems(Startup, (stage::prepare, begin).chain())
             .add_systems(Update, (hands.run_if(in_mode(Mode::Edit)), stage::mirror, keep).chain().after(Asked).before(Shoot))
             .add_systems(Update, stage::outline.after(Shoot))
+            // world.json прочитали все, кому он нужен: дальше это лишние мегабайты
+            .add_systems(PostStartup, |mut w: ResMut<Baked>| w.about = Value::Null)
             .add_systems(Last, leave);
     }
 }
@@ -130,6 +133,8 @@ pub struct Editor {
     pub over: bool,
     /// Печатают в строке поиска.
     pub typing: bool,
+    /// В этом кадре клавиши достались строке поиска, даже если Enter её закрыл.
+    pub deaf: bool,
     /// Пусто: проверочный запуск или файл не прочитан, писать нельзя.
     pub file: Option<PathBuf>,
     /// Место кисти на земле.
@@ -169,7 +174,7 @@ pub fn lay(assets: &Path, layout: Layout, map: &Map) -> io::Result<(World, Model
     if !note.is_empty() {
         eprintln!("{note}");
     }
-    let editor = Editor { desk: Desk::new(karta, laid), todo: Vec::new(), wish: None, over: false, typing: false, file, brush: None, note, hand: Hand::Free, held: false, quiet: 0.0 };
+    let editor = Editor { desk: Desk::new(karta, laid), todo: Vec::new(), wish: None, over: false, typing: false, deaf: false, file, brush: None, note, hand: Hand::Free, held: false, quiet: 0.0 };
     Ok((world, models, editor))
 }
 
@@ -198,6 +203,13 @@ fn begin(mode: Res<Mode>, world: Res<Baked>, land: Res<Land>, pl: Res<Player>, m
         if let Some(i) = world.layout.kinds.iter().filter(|k| k.cls == "big").flat_map(|k| k.start..k.start + k.count).min_by(|a, b| far(a).total_cmp(&far(b))) {
             let i = ed.desk.lift(site, i as u32);
             ed.desk.pick(vec![i]);
+            // дом чуть левее середины кадра: справа панель
+            let r = &ed.desk.recs[i];
+            let (dx, dz) = (r.now.x - p.x, r.now.z - p.z);
+            let l = dx.hypot(dz).max(1.0);
+            let back = (24.0 - l).max(0.0) / l;
+            let at = v3(p.x - dx * back, p.y + 8.0, p.z - dz * back);
+            rig.fly_to(*mode, at, (-dx).atan2(-dz) - 0.14, (r.y + 1.5 - at.y).atan2(l.max(24.0)));
         }
     }
 }
@@ -337,10 +349,10 @@ fn hands(
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     let mut todo = std::mem::take(&mut ed.todo);
-    rig.deaf = ed.typing;
+    rig.deaf = ed.deaf;
 
     /* клавиши */
-    if !ed.typing {
+    if !ed.deaf {
         let hit = |k: KeyCode| keys.just_pressed(k);
         if ctrl {
             for (k, d) in [(KeyCode::KeyZ, if shift { Do::Redo } else { Do::Undo }), (KeyCode::KeyY, Do::Redo), (KeyCode::KeyS, Do::Save)] {
@@ -396,6 +408,8 @@ fn hands(
                 }
             }
             Do::Around => ed.desk.around(site),
+            // «Двигать» при выключенной кисти ничего не меняет
+            Do::Wipe(on) if on == ed.desk.wipe => {}
             Do::Wipe(on) => {
                 ed.desk.stop();
                 ed.desk.pick(Vec::new());

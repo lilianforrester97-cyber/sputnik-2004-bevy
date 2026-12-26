@@ -52,7 +52,8 @@ pub struct Stage {
     /// Деревья, чей портрет обновится, когда их отпустят.
     late: BTreeSet<usize>,
     lines: Option<(Entity, Handle<Mesh>)>,
-    drawn: bool,
+    /// Что сейчас обведено.
+    drawn: Vec<[f32; 3]>,
 }
 impl Stage {
     fn of(&self, place: u32) -> impl Iterator<Item = Entity> + '_ {
@@ -227,17 +228,20 @@ fn model(desk: &Desk, i: usize, stage: &mut Stage, planter: &mut Planter, all: &
 pub fn outline(mode: Res<Mode>, world: Res<crate::Baked>, land: Res<Land>, ed: Res<Editor>, mut stage: ResMut<Stage>, mut meshes: ResMut<Assets<Mesh>>, mut seen: Query<&mut Visibility>) {
     let Some((e, mesh)) = stage.lines.clone() else { return };
     let busy = *mode == Mode::Edit && (!ed.desk.sel.is_empty() || ed.brush.is_some());
-    if !busy && !stage.drawn {
+    if !busy && stage.drawn.is_empty() {
         return;
     }
     let site = Site { map: &land.map, layout: &world.layout, models: &world.models };
     let list = if busy { ed.desk.lines(site, ed.brush) } else { Vec::new() };
-    stage.drawn = !list.is_empty();
-    if let Ok(mut v) = seen.get_mut(e) {
-        v.set_if_neq(if stage.drawn { Visibility::Inherited } else { Visibility::Hidden });
+    let points: Vec<[f32; 3]> = list.into_iter().flatten().map(|p| p.map(|v| v as f32)).collect();
+    if points == stage.drawn {
+        return;
     }
-    if stage.drawn {
-        let points: Vec<[f32; 3]> = list.into_iter().flatten().map(|p| p.map(|v| v as f32)).collect();
+    stage.drawn = points.clone();
+    if let Ok(mut v) = seen.get_mut(e) {
+        v.set_if_neq(if points.is_empty() { Visibility::Hidden } else { Visibility::Inherited });
+    }
+    if !points.is_empty() {
         let _ = meshes.insert(&mesh, Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::default()).with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points));
     }
 }
