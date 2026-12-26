@@ -1,0 +1,12 @@
+# Проверка шейдеров без видеокарты: собирает WESL так же, как Bevy, и отдаёт naga.
+# cargo run --manifest-path tools/shadercheck/Cargo.toml
+[package]
+name = "shadercheck"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+wesl = { version = "=0.6.0", features = ["naga-ext"] }
+naga = { version = "=30.0.2", features = ["wgsl-in"] }
