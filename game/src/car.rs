@@ -6,7 +6,7 @@ use crate::{
     drive::{Blend, Controls, Player},
     glb::{self, Glb},
     light::{Lamps, Skies, Written, car_lights},
-    look::{CarLook, Looks},
+    look::{CarLook, Looks, SignLook},
     props::parallel,
 };
 use bevy::{
@@ -24,7 +24,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use sputnik_core::{
     fleet::{ORDER, Ride},
-    kit::clamp,
+    kit::{clamp, smooth},
+    map::Surface,
     vec::{Quat as Q, V3, v3},
     vehicle::Passport,
 };
@@ -42,6 +43,7 @@ pub const PAINT: MeshVertexAttribute = MeshVertexAttribute::new("SputnikCarPaint
 pub struct CarPlugin;
 impl Plugin for CarPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<Soiling>().add_systems(Update, soil.before(shine));
         app.init_resource::<Panel>()
             .init_resource::<Own>()
             .add_systems(Startup, build)
@@ -72,6 +74,9 @@ struct Model {
     options: Vec<Choice>,
     /// Название и цвет с завода.
     paint: (String, u32),
+    /// Номера: вперёд, вверх, куда смотрит, вбок, квадратный ли.
+    #[serde(default)]
+    plates: Option<Vec<Vec<f32>>>,
 }
 #[derive(Deserialize, Clone)]
 struct Moving {
@@ -357,7 +362,11 @@ pub struct Garage {
     cars: Handle<ShaderBuffer>,
     rows: Vec<Row>,
     free: Vec<u32>,
+    plates: HashMap<String, Vec<Plate>>,
 }
+
+/// Номерной знак: где стоит, сетка и картинка.
+type Plate = (Transform, Handle<Mesh>, Handle<SignLook>);
 
 /// Что горит у машины. Поворотники уже с миганием.
 #[derive(Clone, Copy, Default)]
@@ -421,6 +430,15 @@ impl Garage {
         }
     }
 
+    fn plate(&self, commands: &mut Commands, to: Entity, id: &str, far: bool) {
+        for (at, mesh, look) in self.plates.get(id).into_iter().flatten() {
+            let mut e = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(look.clone()), *at, NotShadowCaster, ChildOf(to)));
+            if far {
+                e.insert((VisibilityRange::abrupt(0.0, WIPERS), NoCpuCulling));
+            }
+        }
+    }
+
     /// Машина с подвижными частями. far: метров, до которых её видно; без границы это машина игрока.
     pub fn machine(&mut self, commands: &mut Commands, id: &str, opt: Option<usize>, color: Option<u32>, far: Option<f32>, at: Transform) -> Option<Machine> {
         let shape = self.shape(id, opt)?.clone();
@@ -432,6 +450,7 @@ impl Garage {
         let tilt = commands.spawn((Transform::from_xyz(-p.ox as f32, 0.0, -p.oz as f32), Visibility::default(), ChildOf(root))).id();
         let body = commands.spawn((Transform::default(), Visibility::default(), ChildOf(tilt))).id();
         self.draw(commands, body, slot, &shape.body, range);
+        self.plate(commands, body, id, far.is_some());
         let jockey = shape.jockey.clone().map(|j| {
             let e = commands.spawn((Transform::default(), Visibility::default(), ChildOf(body))).id();
             self.draw(commands, e, slot, &[Some(j), None], range);
@@ -469,6 +488,7 @@ impl Garage {
         let at = p + q.rot(v3(-shape.pass.ox, 0.0, -shape.pass.oz));
         let root = commands.spawn((Name::new(format!("стоит {id}")), Transform { translation: at.f32().into(), rotation: Quat::from_array(q.f32()), scale: Vec3::ONE }, Visibility::default())).id();
         self.draw(commands, root, slot, &shape.still, Some([far, GLASS]));
+        self.plate(commands, root, id, true);
         self.paint(slot, color.unwrap_or(shape.paint), Lights::default(), [dirt[0] as f32, dirt[1] as f32, 0.0, 0.0], q.rot(V3::Y), p);
         Some((slot, root))
     }
@@ -477,7 +497,8 @@ impl Garage {
 const GLASS: f32 = 150.0;
 const WIPERS: f32 = 75.0;
 
-fn build(mut commands: Commands, world: Res<Baked>, land: Res<crate::drive::Land>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<CarLook>>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
+#[allow(clippy::too_many_arguments)]
+fn build(mut commands: Commands, world: Res<Baked>, land: Res<crate::drive::Land>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<CarLook>>, mut signs: ResMut<Assets<SignLook>>, mut images: ResMut<Assets<Image>>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
     let start = std::time::Instant::now();
     let all: Views = serde_json::from_slice(&std::fs::read(world.assets.join("vehicles/passports.json")).expect("нет passports.json")).expect("passports.json испорчен");
     let mint = meshes.get_handle_provider();
@@ -503,10 +524,25 @@ fn build(mut commands: Commands, world: Res<Baked>, land: Res<crate::drive::Land
         }
         shapes.insert(id.to_string(), list);
     }
+    // номера: одна табличка на вид, картинка у каждой машины своя
+    let [long, square] = [[0.52, 0.112], [0.245, 0.185]].map(|[w, h]| meshes.add(Rectangle::new(w, h)));
+    let mut plates: HashMap<String, Vec<Plate>> = HashMap::new();
+    for (id, v) in &all.vehicles {
+        let mut looked: HashMap<bool, Handle<SignLook>> = HashMap::new();
+        for q in v.model.plates.iter().flatten().filter(|q| q.len() >= 3) {
+            let sq = q.get(4).is_some_and(|v| *v > 0.0);
+            let look = looked.entry(sq).or_insert_with(|| {
+                let file = world.assets.join(format!("textures/plates/{id}{}.png", if sq { "-sq" } else { "" }));
+                signs.add(SignLook { world: looks.world.clone(), picture: images.add(crate::look::load(&file, true, false, 8)), tint: Vec4::new(1.0, 1.0, 1.0, 0.1) })
+            });
+            let at = Transform::from_xyz(q[0] + q[2] * 0.0006, q[1], -q.get(3).copied().unwrap_or(0.0)).with_rotation(Quat::from_rotation_y(q[2] * std::f32::consts::FRAC_PI_2));
+            plates.entry(id.clone()).or_default().push((at, if sq { square.clone() } else { long.clone() }, look.clone()));
+        }
+    }
     let cars = buffers.add(ShaderBuffer::from(vec![[0.0f32; 4]; 10]));
     let [solid, glass] = [false, true].map(|glass| mats.add(CarLook { world: looks.world.clone(), cars: cars.clone(), glass }));
     info!("машин {}, сеток {count}, за {:.2} с", ORDER.len(), start.elapsed().as_secs_f32());
-    commands.insert_resource(Garage { shapes, solid, glass, cars, rows: vec![Row::default()], free: Vec::new() });
+    commands.insert_resource(Garage { shapes, solid, glass, cars, rows: vec![Row::default()], free: Vec::new(), plates });
 }
 
 fn open(assets: &Path, id: &str) -> Option<Glb> {
@@ -709,8 +745,56 @@ fn follow(player: Res<Player>, own: Res<Own>, mut places: Query<&mut Transform>)
 }
 
 /// Лампы машины и свет от них на дороге.
+/// Пыль и грязь на своей машине: копятся от дороги, смываются дождём и водой. Показ догоняет настоящее плавно.
+#[derive(Resource, Default)]
+pub struct Soiling {
+    shown: [f64; 2],
+    drops: f64,
+    /// 1 сразу после воды, сохнет 16 с
+    dip: f64,
+}
+
+fn soil(time: Res<Time>, skies: Res<Skies>, mut player: ResMut<Player>, mut s: ResMut<Soiling>) {
+    let e = &skies.sky.env;
+    let dt = time.delta_secs_f64().min(0.05);
+    let sp = player.car.speed();
+    let ground = player.car.wheels.iter().find(|w| w.ground).map(|w| w.surface);
+    let k = smooth(1.5, 16.0, sp) * dt;
+    let dry = 1.0 - smooth(0.1, 0.45, e.wet);
+    let water = ground == Some(Surface::Water);
+    let loose = match ground {
+        Some(Surface::Gravel) => 1.0,
+        Some(Surface::Dirt) => 1.25,
+        Some(Surface::Grass) => 0.35,
+        Some(Surface::Asphalt) => 0.03,
+        _ => 0.0,
+    };
+    let [dust, mud] = &mut player.ride.dirt;
+    let wash = |a: f64| if water { dt * a * smooth(0.0, 4.0, sp) } else { 0.0 };
+    *dust = clamp(*dust + loose * dry * k * 0.013 * (1.0 - 0.75 * *dust) - e.rain * dt * 0.030 - wash(0.10), 0.0, 1.0);
+    *mud = clamp(*mud + if loose > 0.3 { loose } else { 0.0 } * (1.0 - dry) * k * 0.022 * (1.0 - 0.75 * *mud) - e.rain * dt * 0.007 - wash(0.05), 0.0, 1.0);
+    if water {
+        s.dip = 1.0;
+    } else if s.dip > 0.0 {
+        if matches!(ground, Some(Surface::Dirt | Surface::Gravel)) && sp > 1.0 {
+            *mud = clamp(*mud + k * 0.045 * (1.0 - 0.6 * *mud), 0.0, 1.0);
+        }
+        s.dip = (s.dip - dt / 16.0).max(0.0);
+    }
+    let raining = e.rain > 0.08;
+    let want = if raining { 0.35 + 0.65 * e.rain } else { 0.0 }.max(s.dip);
+    s.drops += (want - s.drops) * (dt * if raining { 0.35 } else { 0.06 }).min(1.0);
+    if skies.still {
+        s.drops = want;
+    }
+    let to = [*dust, *mud];
+    for i in 0..2 {
+        s.shown[i] += (to[i] - s.shown[i]) * (1.0 - (-2.5 * dt).exp());
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-fn shine(eye: Single<&Transform, With<Eye>>, player: Res<Player>, panel: Res<Panel>, skies: Res<Skies>, garage: Option<ResMut<Garage>>, own: Res<Own>, mut lamps: ResMut<Lamps>) {
+fn shine(soiling: Res<Soiling>, eye: Single<&Transform, With<Eye>>, player: Res<Player>, panel: Res<Panel>, skies: Res<Skies>, garage: Option<ResMut<Garage>>, own: Res<Own>, mut lamps: ResMut<Lamps>) {
     let (Some(mut garage), Some((_, m))) = (garage, &own.0) else { return };
     let (pose, pass, ride) = (&player.pose, &player.car.pass, &player.ride);
     let night = skies.sky.env.night;
@@ -744,7 +828,7 @@ fn shine(eye: Single<&Transform, With<Eye>>, player: Res<Player>, panel: Res<Pan
     // след на траве: пока одна точка, впереди середины машины
     let f = pose.p + pose.q.rot(V3::X) * 1.2;
     lamps.press = vec![[f.x as f32, f.z as f32, 1.0, 0.0]];
-    garage.paint(m.slot, m.color, l, [ride.dirt[0] as f32, ride.dirt[1] as f32, skies.sky.env.rain as f32, 1.0], pose.q.rot(V3::Y), ground);
+    garage.paint(m.slot, m.color, l, [soiling.shown[0] as f32, soiling.shown[1] as f32, soiling.drops as f32, 1.0], pose.q.rot(V3::Y), ground);
 }
 
 /// Все машины одним буфером на видеокарту.

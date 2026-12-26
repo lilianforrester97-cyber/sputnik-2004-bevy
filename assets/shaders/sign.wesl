@@ -7,6 +7,9 @@ import bevy_pbr::render::{mesh_functions, view_transformations::position_world_t
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var picture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var picture_sampler: sampler;
 
+// rgb: оттенок картинки; w: собственное свечение ночью, у номеров; у знаков 0, они отражают фары
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var<uniform> tint: vec4f;
+
 struct Vertex {
     @builtin(instance_index) instance_index: u32,
     @location(0) position: vec3f,
@@ -32,10 +35,11 @@ fn vertex(v: Vertex) -> Out {
 fn fragment(i: Out) -> @location(0) vec4f {
     let p = i.world.xyz;
     let face = normalize(cross(dpdy(p), dpdx(p)));
-    var c = textureSample(picture, picture_sampler, i.uv).rgb * vec3f(.8, .86, .95);
+    var c = textureSample(picture, picture_sampler, i.uv).rgb * tint.rgb;
     c = snowy(c, face, p, 0.) * (1. - W.wet * .36);
     var o = lit(c, face, face, 0., p, i.position.xy, i.world.w, true).color;
     let E = normalize(p - W.cam);
+    if tint.w > 0. { return vec4f(air(o + c * W.night * tint.w, p), 1.); }
     o += c * head_light(p, face, W.hp[0], W.hd[0]) * max(dot(-E, face), 0.) * .9;
     return vec4f(air(o, p), 1.);
 }

@@ -220,7 +220,7 @@ fn props(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshe
     wanted.sort();
     wanted.dedup();
     let loaded = parallel(&wanted, |n| load(&world.assets.join(format!("textures/signs/{n}.png")), true, false, 8));
-    let faces: HashMap<String, Handle<SignLook>> = wanted.into_iter().zip(loaded).map(|(n, i)| (n, signs.add(SignLook { world: looks.world.clone(), picture: images.add(i) }))).collect();
+    let faces: HashMap<String, Handle<SignLook>> = wanted.into_iter().zip(loaded).map(|(n, i)| (n, signs.add(SignLook { world: looks.world.clone(), picture: images.add(i), tint: Vec4::new(0.8, 0.86, 0.95, 0.0) }))).collect();
 
     let (mut placed, mut entities) = (0, 0);
     for ((kind, near, _), model) in jobs.iter().zip(ready) {

@@ -68,7 +68,7 @@ struct Shared(AssetId<bevy::render::storage::ShaderBuffer>);
 struct Vista(f32);
 
 fn share(mut commands: Commands, main: Res<MainWorld>, have: Option<Res<Shared>>) {
-    if let Some(s) = main.get_resource::<crate::light::Skies>() {
+    if let Some(s) = main.get_resource::<crate::light::Detail>() {
         commands.insert_resource(Vista(s.blur));
     }
     if have.is_none()

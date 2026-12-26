@@ -309,6 +309,9 @@ pub struct SignLook {
     #[texture(1)]
     #[sampler(2)]
     pub picture: Handle<Image>,
+    /// оттенок; w: свечение ночью
+    #[uniform(3)]
+    pub tint: Vec4,
 }
 impl Material for SignLook {
     fn vertex_shader() -> ShaderRef {
@@ -439,7 +442,10 @@ impl Material for FarLook {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sheet {
     Portrait,
+    /// трава крестом
     Grass,
+    /// трава дальше 150 м: одна карточка к камере
+    Flat,
 }
 /// Карточки: дальний лес и трава.
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
@@ -481,7 +487,12 @@ impl Material for CardLook {
         false
     }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
-        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[if key.bind_group_data == Sheet::Grass { "GRASS" } else { "PORTRAIT" }], None)
+        let defs: &[&str] = match key.bind_group_data {
+            Sheet::Portrait => &["PORTRAIT"],
+            Sheet::Grass => &["GRASS"],
+            Sheet::Flat => &["GRASS", "FLAT"],
+        };
+        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], defs, None)
     }
 }
 

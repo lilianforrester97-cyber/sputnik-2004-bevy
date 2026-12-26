@@ -18,13 +18,27 @@ pub const ROWS: usize = 58;
 /// Граница второй ступени деревьев и портретов на качестве «высокое».
 pub const MID: f32 = 150.0;
 pub const CARD: f32 = 200.0;
-/// Радиус травы.
-pub const GRASS: f32 = 120.0;
+/// Подробность картинки: её меняют настройки и клавиши K и O.
+#[derive(Resource, Clone, Copy, PartialEq, Debug)]
+pub struct Detail {
+    /// радиус травы, м; 0 значит без травы
+    pub grass: f32,
+    /// очень густая трава вблизи
+    pub thick: bool,
+    /// сила размытия дали; 0 значит режим выключен
+    pub blur: f32,
+}
+impl Default for Detail {
+    fn default() -> Self {
+        let blur = option("--blur").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        Detail { grass: option("--grass").and_then(|v| v.parse().ok()).unwrap_or(120.0), thick: option("--thick").is_some(), blur }
+    }
+}
 
 pub struct LightPlugin;
 impl Plugin for LightPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Skies>().init_resource::<Lamps>().add_systems(PreStartup, lamps).add_systems(Startup, sun).add_systems(Update, (keys, tick).chain().before(crate::drive::Blend)).add_systems(Update, nearest.before(write).after(Shoot)).add_systems(Update, write.in_set(Written).after(Shoot));
+        app.init_resource::<Skies>().init_resource::<Detail>().init_resource::<Lamps>().add_systems(PreStartup, lamps).add_systems(Startup, sun).add_systems(Update, (keys, tick).chain().before(crate::drive::Blend)).add_systems(Update, nearest.before(write).after(Shoot)).add_systems(Update, write.in_set(Written).after(Shoot));
     }
 }
 
@@ -43,8 +57,6 @@ pub struct Skies {
     skip: f64,
     /// «Продвинутая графика».
     pub adv: bool,
-    /// Режим «дальняя трава, даль размыта»: сила размытия, 0 выключает.
-    pub blur: f32,
 }
 
 impl Default for Skies {
@@ -63,7 +75,7 @@ impl Default for Skies {
         sky.update(0.0, Look::default());
         // дальше погода меняется плавно
         sky.fast = false;
-        Skies { sky, day: 24.0, still, skip: 0.0, adv: true, blur: option("--blur").and_then(|v| v.parse().ok()).unwrap_or(0.0) }
+        Skies { sky, day: 24.0, still, skip: 0.0, adv: true }
     }
 }
 
@@ -119,7 +131,14 @@ fn sun(mut commands: Commands) {
     ));
 }
 
-fn keys(keys: Res<ButtonInput<KeyCode>>, mut s: ResMut<Skies>) {
+fn keys(keys: Res<ButtonInput<KeyCode>>, mut s: ResMut<Skies>, mut d: ResMut<Detail>) {
+    if keys.just_pressed(KeyCode::KeyK) {
+        d.thick = !d.thick;
+    }
+    if keys.just_pressed(KeyCode::KeyO) {
+        // дальняя трава и размытая даль: один режим
+        (d.grass, d.blur) = if d.blur > 0.0 { (120.0, 0.0) } else { (200.0, 0.5) };
+    }
     if keys.just_pressed(KeyCode::KeyT) {
         s.skip += 1.0;
     }
@@ -155,6 +174,7 @@ fn v(a: [f64; 3], w: f64) -> [f32; 4] {
 #[allow(clippy::too_many_arguments)]
 fn write(
     s: Res<Skies>,
+    detail: Res<Detail>,
     lamps: Res<Lamps>,
     looks: Res<Looks>,
     player: Res<Player>,
@@ -199,8 +219,8 @@ fn write(
         v(q.sway, 0.0),
         v([q.cloud_off[0], q.cloud_off[1], q.cloud_sh], e.flash),
         // листопад на дороге считается от леса вокруг, пока среднее
-        v([one(s.adv), q.pud, 0.35], GRASS as f64),
-        v([MID as f64, CARD as f64, 0.0], q.cover),
+        v([one(s.adv), q.pud, 0.35], detail.grass as f64),
+        v([MID as f64, CARD as f64, one(detail.thick)], q.cover),
     ]);
     r.extend(lamps.heads.iter().map(|h| h.0));
     r.extend(lamps.heads.iter().map(|h| h.1));
@@ -216,8 +236,8 @@ fn write(
     r.push(v(e.mood.light, exposure));
     r.push(v([saturation, bloom, ao], 0.0));
     r.push(v([e.bow, clamp01(rays), e.rain], kmh / 30.0));
-    let k = s.blur as f64;
-    r.push([smooth(0.0, 0.35, k) as f32, smooth(0.12, 0.75, k) as f32, (GRASS * 0.88).max(60.0), s.blur]);
+    let k = detail.blur as f64;
+    r.push([smooth(0.0, 0.35, k) as f32, smooth(0.12, 0.75, k) as f32, (detail.grass * 0.88).max(60.0), detail.blur]);
     r.push(at.right().extend(tan * aspect).to_array());
     r.push(at.up().extend(tan).to_array());
     r.push(at.back().extend(near).to_array());

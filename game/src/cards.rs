@@ -3,7 +3,7 @@ use crate::{
     Baked,
     camera::{Eye, Shoot},
     drive::Land,
-    light::{CARD, GRASS},
+    light::{CARD, Detail},
     look::{CardLook, Looks, Sheet, load},
     props::parallel,
 };
@@ -125,99 +125,177 @@ fn portraits(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut m
     info!("портретов {count}, квадратов {}", spots.len());
 }
 
-/// Кустов в квадрате: из 216 посаженных в обычном режиме рисуются чётные.
-const PLANTS: usize = 108;
+/// Квадратов в одном куске буфера: на видеокарту уходит только изменившийся кусок.
+const SLAB: usize = 32;
+
+struct Slab {
+    data: Vec<[f32; 8]>,
+    cards: Handle<ShaderBuffer>,
+    cross: Handle<CardLook>,
+    flat: Handle<CardLook>,
+    fresh: bool,
+}
+
+/// Один ковёр: редкий до края радиуса или густой вблизи.
+struct Carpet {
+    thick: bool,
+    /// кустов на квадрат в буфере
+    plants: usize,
+    /// через сколько кустов брать: в обычном режиме редкий ковёр рисуется через один
+    step: usize,
+    radius: f64,
+    /// (от, до, сетка, крест ли)
+    looks: Vec<(f32, f32, Handle<Mesh>, bool)>,
+    slabs: Vec<Slab>,
+    free: Vec<u32>,
+    cells: HashMap<(i64, i64), Cell>,
+    at: Option<(i64, i64)>,
+}
+struct Cell {
+    slot: u32,
+    entities: Vec<Entity>,
+    work: Option<Task<Vec<[f32; 8]>>>,
+}
 
 /// Трава вокруг камеры: сажается в стороне от кадра, у каждого квадрата своё место в буфере.
 #[derive(Resource)]
 struct Meadow {
     lawn: Arc<Lawn>,
-    mesh: Handle<Mesh>,
-    look: Handle<CardLook>,
-    cards: Handle<ShaderBuffer>,
-    data: Vec<[f32; 8]>,
-    cells: HashMap<(i64, i64), Cell>,
-    free: Vec<u32>,
-    at: Option<(i64, i64)>,
+    picture: Handle<Image>,
+    turns: Handle<Image>,
+    sizes: [Vec4; 4],
     tall: f32,
-}
-struct Cell {
-    slot: u32,
-    entity: Option<Entity>,
-    work: Option<Task<Vec<[f32; 8]>>>,
+    now: Option<Detail>,
+    carpets: Vec<Carpet>,
 }
 
-fn reach() -> i64 {
-    (GRASS as f64 / S).ceil() as i64
-}
-fn inside(i: i64, j: i64, x: f64, z: f64) -> bool {
-    ((i as f64 + 0.5) * S - x).hypot((j as f64 + 0.5) * S - z) <= GRASS as f64 + S * 0.7
-}
-
-fn meadow(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut buffers: ResMut<Assets<ShaderBuffer>>, mut mats: ResMut<Assets<CardLook>>) {
+fn meadow(mut commands: Commands, world: Res<Baked>, mut images: ResMut<Assets<Image>>) {
     let info = pictures(&world);
     let lawn = Arc::new(Lawn::load(&world.assets).expect("нет world/cards.json"));
-    // с запасом: пока новые квадраты сажаются, старые ещё стоят
-    let side = 2 * reach() + 3;
-    let slots = (side * side) as u32;
-    let data = vec![[0.0f32; 8]; slots as usize * PLANTS];
-    let cards = buffers.add(ShaderBuffer::from(data.clone()));
     let [picture, turns] = sheet(&world, &mut images, "grass", 8);
     let sizes = std::array::from_fn(|i| Vec4::new(info.grass[i].w, info.grass[i].h, 0.0, 0.0));
-    let look = mats.add(CardLook { world: looks.world.clone(), cards: cards.clone(), picture, turns, sizes, sheet: Sheet::Grass });
     let tall = info.grass.iter().map(|g| g.h).fold(0.0, f32::max) * 1.7;
-    commands.insert_resource(Meadow { lawn, mesh: meshes.add(blanks(PLANTS as u32 * 2, [-1.0, 1.0])), look, cards, data, cells: HashMap::new(), free: (0..slots).rev().collect(), at: None, tall });
+    commands.insert_resource(Meadow { lawn, picture, turns, sizes, tall, now: None, carpets: Vec::new() });
 }
 
-fn grow(mut commands: Commands, land: Res<Land>, eye: Single<&Transform, With<Eye>>, mut m: ResMut<Meadow>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
+/// Половина диагонали квадрата: на столько ступень начинается раньше и кончается позже.
+const HALF: f32 = 8.6;
+
+fn carpets(d: &Detail, meshes: &mut Assets<Mesh>) -> Vec<Carpet> {
+    let mut cross = |n: usize| meshes.add(blanks(n as u32 * 2, [-1.0, 1.0]));
+    let new = |thick, plants, step, radius: f32, looks| Carpet { thick, plants, step, radius: radius as f64, looks, slabs: Vec::new(), free: Vec::new(), cells: HashMap::new(), at: None };
+    let mut l = Vec::new();
+    if d.grass < 1.0 {
+        return l;
+    }
+    let (plants, step) = if d.thick { (216, 1) } else { (108, 2) };
+    let from = if d.thick { 76.0 - HALF } else { 0.0 };
+    let mut looks = vec![(from, 156.0 + HALF, cross(plants), true)];
+    if d.thick {
+        // дальше травы меньше, а лишние кусты стоят в конце списка: заготовка короче
+        let all = 1512;
+        let of = |k: f64| (all as f64 * k * 1.08).ceil() as usize;
+        let near = vec![(0.0, 34.0 + HALF, cross(all), true), (34.0 + HALF, 59.0 + HALF, cross(of(0.62)), true), (59.0 + HALF, 90.0 + HALF, cross(of(0.36)), true)];
+        l.push(new(true, all, 1, 90.0f32.min(d.grass), near));
+    }
+    if d.grass > 144.0 {
+        looks.push((144.0 - HALF, d.grass + HALF * 2.0, meshes.add(blanks(plants as u32, [-1.0, 1.0])), false));
+    }
+    l.push(new(false, plants, step, d.grass, looks));
+    l
+}
+
+#[allow(clippy::too_many_arguments)]
+fn grow(
+    mut commands: Commands,
+    land: Res<Land>,
+    detail: Res<Detail>,
+    world: Res<Looks>,
+    eye: Single<&Transform, With<Eye>>,
+    mut m: ResMut<Meadow>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut looks: ResMut<Assets<CardLook>>,
+    mut buffers: ResMut<Assets<ShaderBuffer>>,
+) {
     let m = &mut *m;
+    let same = |a: &Detail| a.grass == detail.grass && a.thick == detail.thick;
+    if !m.now.as_ref().is_some_and(same) {
+        // режим сменили: вся трава сажается заново
+        for e in m.carpets.iter().flat_map(|c| c.cells.values()).flat_map(|c| &c.entities) {
+            commands.entity(*e).despawn();
+        }
+        m.carpets = carpets(&detail, &mut meshes);
+        m.now = Some(*detail);
+    }
     let (x, z) = (eye.translation.x as f64, eye.translation.z as f64);
     let here = ((x / S).floor() as i64, (z / S).floor() as i64);
-    if m.at != Some(here) {
-        m.at = Some(here);
-        let gone: Vec<_> = m.cells.keys().filter(|(i, j)| !inside(*i, *j, x, z)).copied().collect();
-        for k in gone {
-            let c = m.cells.remove(&k).unwrap();
-            if let Some(e) = c.entity {
-                commands.entity(e).despawn();
+    for c in &mut m.carpets {
+        let inside = |i: i64, j: i64| ((i as f64 + 0.5) * S - x).hypot((j as f64 + 0.5) * S - z) <= c.radius + S * 0.7;
+        if c.at != Some(here) {
+            c.at = Some(here);
+            let gone: Vec<_> = c.cells.keys().filter(|(i, j)| !inside(*i, *j)).copied().collect();
+            for k in gone {
+                let q = c.cells.remove(&k).unwrap();
+                for e in q.entities {
+                    commands.entity(e).despawn();
+                }
+                c.free.push(q.slot);
             }
-            m.free.push(c.slot);
-        }
-        let r = reach();
-        for i in here.0 - r..=here.0 + r {
-            for j in here.1 - r..=here.1 + r {
-                if !inside(i, j, x, z) || m.cells.contains_key(&(i, j)) {
+            let r = (c.radius / S).ceil() as i64 + 1;
+            for (i, j) in (here.0 - r..=here.0 + r).flat_map(|i| (here.1 - r..=here.1 + r).map(move |j| (i, j))) {
+                if !inside(i, j) || c.cells.contains_key(&(i, j)) {
                     continue;
                 }
-                let Some(slot) = m.free.pop() else { break };
-                let (map, lawn) = (land.map.clone(), m.lawn.clone());
-                let work = AsyncComputeTaskPool::get().spawn(async move {
-                    let plants = lawn.cell(&map, i, j, false);
-                    plants.iter().step_by(2).map(|p| [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32, p.card as f32, p.turn[0] as f32, p.turn[1] as f32, p.size as f32, p.tint as f32]).collect()
+                let slot = c.free.pop().unwrap_or_else(|| {
+                    // место кончилось: ещё один кусок буфера со своим материалом
+                    let data = vec![[0.0f32; 8]; SLAB * c.plants];
+                    let cards = buffers.add(ShaderBuffer::from(data.clone()));
+                    let mut look = |sheet| looks.add(CardLook { world: world.world.clone(), cards: cards.clone(), picture: m.picture.clone(), turns: m.turns.clone(), sizes: m.sizes, sheet });
+                    let (cross, flat) = (look(Sheet::Grass), look(Sheet::Flat));
+                    let first = (c.slabs.len() * SLAB) as u32;
+                    c.slabs.push(Slab { data, cards, cross, flat, fresh: false });
+                    c.free.extend((first + 1..first + SLAB as u32).rev());
+                    first
                 });
-                m.cells.insert((i, j), Cell { slot, entity: None, work: Some(work) });
+                let (map, lawn, thick, step) = (land.map.clone(), m.lawn.clone(), c.thick, c.step);
+                let work = AsyncComputeTaskPool::get().spawn(async move {
+                    let plants = lawn.cell(&map, i, j, thick);
+                    let n = plants.len().max(1) as f64;
+                    let code = |q: usize, card: u8| card as f32 + 4.0 * (q as f64 / n * 63.99).floor() as f32 + if thick { 0.0 } else { 256.0 };
+                    plants.iter().enumerate().step_by(step).map(|(q, p)| [p.pos[0] as f32, p.pos[1] as f32, p.pos[2] as f32, code(q, p.card), p.turn[0] as f32, p.turn[1] as f32, p.size as f32, p.tint as f32]).collect()
+                });
+                c.cells.insert((i, j), Cell { slot, entities: Vec::new(), work: Some(work) });
             }
         }
-    }
-    let mut fresh = false;
-    for ((i, j), c) in &mut m.cells {
-        let Some(plants) = c.work.as_mut().and_then(|w| future::block_on(future::poll_once(w))) else { continue };
-        c.work = None;
-        let first = c.slot as usize * PLANTS;
-        m.data[first..first + PLANTS].fill([0.0; 8]);
-        if plants.is_empty() {
-            continue;
+        for ((i, j), q) in &mut c.cells {
+            let Some(plants) = q.work.as_mut().and_then(|w| future::block_on(future::poll_once(w))) else { continue };
+            q.work = None;
+            if plants.is_empty() {
+                continue;
+            }
+            let slab = &mut c.slabs[q.slot as usize / SLAB];
+            let first = q.slot as usize % SLAB * c.plants;
+            let place = &mut slab.data[first..first + c.plants];
+            place.fill([0.0; 8]);
+            let n = plants.len().min(c.plants);
+            place[..n].copy_from_slice(&plants[..n]);
+            slab.fresh = true;
+            let (lo, hi) = plants.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
+            let hi = hi + m.tall;
+            let side = S as f32;
+            let at = Vec3::new((*i as f32 + 0.5) * side, (lo + hi) * 0.5, (*j as f32 + 0.5) * side);
+            let half = Vec3::new(side * 0.5 + 1.2, (hi - lo) * 0.5, side * 0.5 + 1.2);
+            for (from, to, mesh, cross) in &c.looks {
+                let look = if *cross { &slab.cross } else { &slab.flat };
+                q.entities.push(commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(look.clone()), MeshTag::new(first as u32), Transform::from_translation(at), Aabb { center: Vec3::ZERO.into(), half_extents: half.into() }, NoAutoAabb, NoCpuCulling, NotShadowCaster, VisibilityRange::abrupt(from.max(0.0), *to))).id());
+            }
         }
-        m.data[first..first + plants.len()].copy_from_slice(&plants);
-        fresh = true;
-        let (lo, hi) = plants.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
-        let hi = hi + m.tall;
-        let at = Vec3::new((*i as f32 + 0.5) * S as f32, (lo + hi) * 0.5, (*j as f32 + 0.5) * S as f32);
-        let half = Vec3::new(S as f32 * 0.5 + 1.2, (hi - lo) * 0.5, S as f32 * 0.5 + 1.2);
-        c.entity = Some(commands.spawn((Mesh3d(m.mesh.clone()), MeshMaterial3d(m.look.clone()), MeshTag::new(first as u32), Transform::from_translation(at), Aabb { center: Vec3::ZERO.into(), half_extents: half.into() }, NoAutoAabb, NoCpuCulling, NotShadowCaster)).id());
-    }
-    if fresh && let Some(mut b) = buffers.get_mut(&m.cards) {
-        b.clear();
-        b.extend_from_slice(&m.data);
+        for s in c.slabs.iter_mut().filter(|s| s.fresh) {
+            s.fresh = false;
+            if let Some(mut b) = buffers.get_mut(&s.cards) {
+                b.clear();
+                b.extend_from_slice(&s.data);
+            }
+        }
     }
 }
