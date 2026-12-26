@@ -251,6 +251,7 @@ fn show(
     mut c: ResMut<Convoy>,
     mut garage: ResMut<Garage>,
     mut lamps: ResMut<Lamps>,
+    mut passing: ResMut<crate::audio::Passing>,
     eye: Single<&Transform, With<Eye>>,
     mut places: Query<&mut Transform, Without<Eye>>,
 ) {
@@ -264,6 +265,7 @@ fn show(
     if near.is_none() {
         lamps.heads[1].0[3] = 0.0;
     }
+    passing.0 = None;
 
     /* трафик */
     c.shown.traffic.resize_with(c.fleet.traffic.len(), || None);
@@ -295,6 +297,8 @@ fn show(
         garage.paint(car.slot, car.color, l, dirty(t.dirt), m.q.rot(V3::Y), m.p);
         if near == Some(i) {
             car.beam(&mut lamps.heads[1], m.p, m.q, on, e.night);
+            // её слышно, и за ней тянется шлейф брызг
+            passing.0 = Some(sputnik_mixer::Other { voice: sputnik_mixer::car_index(&t.pass.id), key: t.key, pos: [m.p.x, m.p.y, m.p.z], vel: [t.vel.x, t.vel.y, t.vel.z], kmh: t.v * 3.6, rpm: t.rpm, horn: t.horn > 0.0 });
         }
         if let (Some(view), Some((p, q)), Some(tail)) = (tail, m.tail, &t.tail) {
             view.place(&Stance { p, q, steer: 0.0, lean: 0.0, roll: 0.0, pitch: 0.0 }, rolled(&tail.pass, m.way), &mut places);

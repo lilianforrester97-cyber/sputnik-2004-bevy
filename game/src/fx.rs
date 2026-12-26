@@ -252,7 +252,7 @@ impl Fx {
     }
 
     /// Пыль, камешки, брызги, дым резины, выхлоп, искры.
-    fn car(&mut self, map: &Map, pl: &Player, s: &sputnik_core::sky::Env, t: f64, dt: f64) {
+    fn car(&mut self, map: &Map, pl: &Player, pass: &crate::audio::Passing, s: &sputnik_core::sky::Env, t: f64, dt: f64) {
         let car = &pl.car;
         let (v, sp) = (car.v, car.v.x.hypot(car.v.z));
         let (k, dir) = (smooth(3.0, 24.0, sp), car.f);
@@ -332,6 +332,20 @@ impl Fx {
                 let (l, e) = (-0.52, self.rf(0.5, 1.1));
                 let born = Born { p: [at.x - dir.x * back - dir.z * l, at.y + 0.27, at.z - dir.z * back + dir.x * l], v: [v.x * 0.6 - dir.x * e, self.rf(0.05, 0.25), v.z * 0.6 - dir.z * e], life: self.rf(0.8, 1.7), size: 0.06, grow: self.rf(0.35, 0.7), drag: 1.8, weight: -0.30, color: [0.92, 0.94, 1.0, 0.20 * n0], stretch: 0.0, drift: 0.7, glow: 0.0 };
                 self.spawn(false, t, born);
+            }
+        }
+        // встречная: только шлейф
+        if let Some(o) = &pass.0 {
+            let os = o.vel[0].hypot(o.vel[2]);
+            let far = V3 { x: o.pos[0], y: o.pos[1], z: o.pos[2] }.dist(car.p);
+            let much = wet.max(snow);
+            if far < 90.0 && much > 0.05 && os > 4.0 {
+                for _ in 0..self.count(41, much * 34.0 * smooth(4.0, 22.0, os), dt) {
+                    let (ux, uz, s) = (o.vel[0] / os, o.vel[2] / os, 0.66 * self.rnd.sign());
+                    let (x, z) = (o.pos[0] - ux * 1.3 - uz * s, o.pos[2] - uz * 1.3 + ux * s);
+                    let born = Born { p: [x, map.drive(x, z).h + 0.15, z], v: [o.vel[0] * 0.45, self.rf(0.4, 1.3), o.vel[2] * 0.45], life: self.rf(0.5, 1.0), size: 0.15, grow: self.rf(0.7, 1.3), drag: 2.4, weight: 0.6, color: [0.88, 0.93, 1.0, 0.17], stretch: 0.0, drift: 0.6, glow: 0.0 };
+                    self.spawn(false, t, born);
+                }
             }
         }
         // удар: искры и крошка
@@ -418,7 +432,7 @@ fn tick(
     panel: Res<Panel>,
     skies: Res<Skies>,
     lamps: Res<Lamps>,
-    cranes: Res<crate::far::Cranes>,
+    (cranes, passing): (Res<crate::far::Cranes>, Res<crate::audio::Passing>),
     eye: Single<(&Transform, &Projection), With<Eye>>,
     window: Single<&Window>,
     mut layers: Query<(&Layer, &mut Visibility)>,
@@ -505,7 +519,7 @@ fn tick(
     let moths = s.night * fair * if panel.lights > 0 { 1.0 } else { 0.0 } * (1.0 - smooth(8.0, 22.0, sp) * 0.7) * (1.0 - s.snow_cover);
 
     if dt > 0.0 && !jump {
-        fx.car(&land.map, &player, s, t, dt);
+        fx.car(&land.map, &player, &passing, s, t, dt);
         if fx.tracks(&land.map, &player, s, t)
             && let Some(mut b) = buffers.get_mut(&fx.mark_buffer)
         {

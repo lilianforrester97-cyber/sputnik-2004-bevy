@@ -268,13 +268,16 @@ fn vertex(@location(0) v: vec3f) -> Out {
     }
     if sz < .001 { return o; }
     let M = turned(ax, turn);
-    p = c + M * (vec3f(q.x, q.x * q.x * .25, q.y) * vec3f(sz, sz, sz * 1.15));
+    // лист: ромб из двух граней, бока чуть приподняты
+    var g = vec3f(0., 0., select(-1., 1., v.y > .5));
+    if (v.x > 0.) != (v.y > .5) { g = vec3f(sign(v.x) * .62, .22, .1); }
+    p = c + M * (g * vec3f(sz, sz, sz * 1.15));
     let k = h1(id + 21.);
     var col = vec3f(.42, .36, .09);
     if k < .5 { col = mix(vec3f(.78, .42, .05), vec3f(.85, .56, .10), s.x); }
     else if k < .82 { col = mix(vec3f(.62, .20, .03), vec3f(.74, .30, .05), s.y); }
     o.color = vec4f(col * (.8 + .4 * s.z), 1.);
-    o.s = vec4f(M * normalize(vec3f(-q.x * .5, 1., 0.)), 0.);
+    o.s = vec4f(M * normalize(vec3f(-g.x * .5, 1., 0.)), 0.);
 }
 @if(WINGS) {
     // восемь углов на птицу: две половины крыла по четыре
@@ -529,7 +532,6 @@ fn fragment(i: Out) -> @location(0) vec4f {
     return vec4f(c, a * (1. - sst(.55, 1., k.x)) * (1. - sst(.45, 1., k.y)));
 }
 @if(LEAVES) {
-    if r > 1. { discard; }
     let n = normalize(i.s.xyz);
     let d = dot(n, W.sun_dir);
     c *= mix(W.amb_g, W.amb, n.y * .5 + .5) + W.sun * max(0., 1. - W.night) * max(abs(d) * .55, d) + lamps(i.world) * 1.2 + vec3f(.4, .45, .6) * W.flash;

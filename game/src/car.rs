@@ -655,7 +655,8 @@ pub struct Panel {
     right: bool,
     hazard: bool,
     clock: f32,
-    wipers: u8,
+    /// 0 выключены, 1, 2 быстрые
+    pub wipers: u8,
     auto_wipers: bool,
 }
 impl Default for Panel {
@@ -664,6 +665,10 @@ impl Default for Panel {
     }
 }
 impl Panel {
+    /// Горит ли сейчас лампа поворотника.
+    pub fn blink(&self) -> bool {
+        (self.left || self.right || self.hazard) && self.clock % 0.72 < 0.38
+    }
     /// Что горит сейчас. Прицеп повторяет.
     pub fn shown(&self, player: &Player) -> Lights {
         let blink = self.clock % 0.72 < 0.38;

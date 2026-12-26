@@ -2,6 +2,7 @@
 //!
 //! cargo run -p sputnik -- [--radius 4000] [--assets папка] [--size 1280x720] [--novsync] [--shot кадр.png] [--place trakt:2300] [--drive 6] [--view far]
 //! radius: сколько метров вокруг старта заселять предметами; shot: снять кадр и выйти.
+mod audio;
 mod camera;
 mod car;
 mod cards;
@@ -100,7 +101,7 @@ fn main() {
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
     .add_plugins((props::PropsPlugin, cards::CardsPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
     .insert_resource(ClearColor(Color::BLACK))
-    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin))
+    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)
     .insert_resource(land)
