@@ -26,6 +26,7 @@ use sputnik_core::{
     fleet::{ORDER, Ride},
     kit::{clamp, smooth},
     map::Surface,
+    sky::Env,
     vec::{Quat as Q, V3, v3},
     vehicle::Passport,
 };
@@ -637,10 +638,49 @@ impl Machine {
         let h = self.shape.head;
         car_lights(slot, ground, q, v3(h.x - 0.1 - self.shape.pass.ox, h.y, 0.0), lights, night);
     }
+    /// Блики ламп: видны, если смотреть навстречу.
+    pub fn glare(&self, lamps: &mut Lamps, ground: V3, q: Q, l: Lights, eye: Vec3, e: &Env) {
+        let (pass, lit) = (&self.shape.pass, l.on > 0);
+        if !lit && !l.brake {
+            return;
+        }
+        let to = eye - Vec3::from_array(ground.f32());
+        let (far, facing) = (to.length(), to.normalize_or_zero().dot(Vec3::from_array(q.rot(V3::X).f32())));
+        let big = 1.0 + (far * 0.018).min(4.0);
+        let front = if lit && !pass.trailer { facing.max(0.0).powi(3) * (0.35 + 0.65 * e.night + 0.3 * e.rain) as f32 * if l.on == 2 { 1.3 } else { 0.9 } } else { 0.0 };
+        let back = (-facing).max(0.0).powf(1.5) * if l.brake { 0.7 } else { 0.20 * (0.3 + e.night as f32) };
+        let list = [(self.shape.head, 0.12, 1.5 * big, [1.0, 0.760, 0.456, front]), (self.shape.tail, -0.08, 0.9 * (1.0 + (big - 1.0) * 0.5), [1.0, 0.0144, 0.0052, back])];
+        for (lamp, x, size, color) in list {
+            if color[3] <= 0.01 {
+                continue;
+            }
+            // у мотоцикла фара и стоп-сигнал одни
+            let side = lamp.z.abs();
+            for z in if side < 0.12 { &[0.0][..] } else { &[-1.0, 1.0][..] } {
+                let p = q.rot(v3(lamp.x + x - pass.ox, lamp.y, side * z - pass.oz)) + ground;
+                let [x, y, z] = p.f32();
+                lamps.glow.push([[x, y, z, size], color]);
+            }
+        }
+    }
     pub fn free(self, commands: &mut Commands, garage: &mut Garage) {
         commands.entity(self.root).despawn();
         garage.give(self.slot);
     }
+}
+
+/// Мягкое тёмное пятно под машиной. Дальше 150 м его не видно, как в игре.
+pub fn blob(lamps: &mut Lamps, pass: &Passport, ground: V3, q: Q, eye: Vec3) {
+    if (ground.x as f32 - eye.x).abs() > 150.0 || (ground.z as f32 - eye.z).abs() > 150.0 {
+        return;
+    }
+    let (f, up) = (q.rot(V3::X), q.rot(V3::Y));
+    let ahead = pass.mid - pass.ox - if pass.trailer { 0.35 } else { 0.0 };
+    // у «Урала» коляска справа
+    let side = if pass.id == "uralmoto" { 0.15 } else { 0.0 };
+    let p = q.rot(v3(ahead, 0.035, side)) + ground;
+    let row = |v: V3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
+    lamps.blobs.push([row(p, pass.length * 0.5825), row(f, pass.width * 0.67), row(up, 0.0)]);
 }
 
 /* ---------- машина игрока ---------- */
@@ -682,7 +722,7 @@ impl Panel {
 
 /// Картинка своей машины и то, с чего она собрана.
 #[derive(Resource, Default)]
-struct Own(Option<(Ride, Machine)>);
+pub struct Own(Option<(Ride, Machine)>);
 
 /// Пересели в другую машину: собрать её вид.
 fn dress(mut commands: Commands, player: Res<Player>, garage: Option<ResMut<Garage>>, mut own: ResMut<Own>) {
@@ -803,7 +843,10 @@ fn soil(time: Res<Time>, real: Res<Time<Real>>, mode: Res<Mode>, skies: Res<Skie
 }
 
 #[allow(clippy::too_many_arguments)]
-fn shine(soiling: Res<Soiling>, eye: Single<&Transform, With<Eye>>, player: Res<Player>, panel: Res<Panel>, skies: Res<Skies>, garage: Option<ResMut<Garage>>, own: Res<Own>, mut lamps: ResMut<Lamps>) {
+pub fn shine(time: Res<Time>, soiling: Res<Soiling>, eye: Single<&Transform, With<Eye>>, player: Res<Player>, panel: Res<Panel>, skies: Res<Skies>, garage: Option<ResMut<Garage>>, own: Res<Own>, mut lamps: ResMut<Lamps>, mut last: Local<[f64; 2]>) {
+    // остальные машины допишут свои блики и пятна следом
+    lamps.glow.clear();
+    lamps.blobs.clear();
     let (Some(mut garage), Some((_, m))) = (garage, &own.0) else { return };
     let (pose, pass) = (&player.pose, &player.car.pass);
     let night = skies.sky.env.night;
@@ -813,30 +856,20 @@ fn shine(soiling: Res<Soiling>, eye: Single<&Transform, With<Eye>>, player: Res<
     let at = pose.q.rot(v3(m.shape.tail.x - 0.25 - pass.ox, 0.7, 0.0)) + ground;
     let k = if l.brake { 0.9 } else if l.on > 0 { 0.16 } else { 0.0 } * (0.25 + 0.75 * night);
     lamps.brake = [at.x as f32, at.y as f32, at.z as f32, k as f32];
-    // блики ламп видны, если смотреть навстречу
-    let to = eye.translation - Vec3::from_array(ground.f32());
-    let (far, facing) = (to.length(), to.normalize_or_zero().dot(Vec3::from_array(pose.q.rot(V3::X).f32())));
-    let big = 1.0 + (far * 0.018).min(4.0);
-    let lit = l.on > 0;
-    let front = if lit { facing.max(0.0).powi(3) * (0.35 + 0.65 * night + 0.3 * skies.sky.env.rain) as f32 * if l.on == 2 { 1.3 } else { 0.9 } } else { 0.0 };
-    let back = if l.brake || lit { (-facing).max(0.0).powf(1.5) * if l.brake { 0.7 } else { 0.20 * (0.3 + night as f32) } } else { 0.0 };
-    // у мотоцикла фара и стоп-сигнал одни: вторая пара бликов гаснет
-    let spot = |lamp: V3, x: f64, side: f64| {
-        let z = if lamp.z.abs() < 0.12 { 0.0 } else { lamp.z.abs() * side };
-        let p = pose.q.rot(v3(lamp.x + x - pass.ox, lamp.y, z - pass.oz)) + ground;
-        (p.f32(), if z == 0.0 && side > 0.0 { 0.0 } else { 1.0 })
-    };
-    for (i, side) in [-1.0, 1.0].into_iter().enumerate() {
-        let (a, one) = spot(m.shape.head, 0.12, side);
-        let (b, two) = spot(m.shape.tail, -0.08, side);
-        lamps.glow[i * 2] = [a[0], a[1], a[2], 1.5 * big];
-        lamps.glow[i * 2 + 1] = [1.0, 0.760, 0.456, front * one];
-        lamps.glow[i * 2 + 4] = [b[0], b[1], b[2], 0.9 * (1.0 + (big - 1.0) * 0.5)];
-        lamps.glow[i * 2 + 5] = [1.0, 0.0144, 0.0052, back * two];
+    m.glare(&mut lamps, ground, pose.q, l, eye.translation, &skies.sky.env);
+    blob(&mut lamps, pass, ground, pose.q, eye.translation);
+    // трава лежит под машиной и на последних метрах пути, поднимается за девять секунд
+    let (p, f, down) = (pose.p, pose.q.rot(V3::X), player.car.wheels.iter().any(|w| w.ground));
+    let point = |k: f64, z: f32| [(p.x + f.x * k) as f32, (p.z + f.z * k) as f32, if down { z } else { 0.0 }, 0.0];
+    lamps.press.resize(16, [1e6, 1e6, 0.0, 0.0]);
+    let dt = time.delta_secs();
+    lamps.press[1..].iter_mut().for_each(|q| q[2] = (q[2] - dt / 9.0).max(0.0));
+    lamps.press[0] = point(1.2, 1.0);
+    if (p.x - last[0]).hypot(p.z - last[1]) > 1.15 {
+        lamps.press[1..].rotate_right(1);
+        lamps.press[1] = point(-0.6, 0.95);
+        *last = [p.x, p.z];
     }
-    // след на траве: пока одна точка, впереди середины машины
-    let f = pose.p + pose.q.rot(V3::X) * 1.2;
-    lamps.press = vec![[f.x as f32, f.z as f32, 1.0, 0.0]];
     garage.paint(m.slot, m.color, l, [soiling.shown[0] as f32, soiling.shown[1] as f32, soiling.drops as f32, 1.0], pose.q.rot(V3::Y), ground);
 }
 

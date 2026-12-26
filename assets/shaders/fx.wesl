@@ -44,11 +44,6 @@ struct Fx {
     more: vec4f,
     // след машины для листьев: x, z, сила, время
     trail: array<vec4f, 14>,
-    // блики фар и стоп-сигналов: место и размер, цвет и сила
-    glow: array<vec4f, 8>,
-    // верх машины; пятно под ней: половина длины, половина ширины, сдвиг вперёд
-    up: vec4f,
-    blob: vec4f,
     // журавли: первая птица, летят ли; куда
     crane: vec4f,
     crane_dir: vec4f,
@@ -64,7 +59,8 @@ struct Mark { p: vec4f, s: vec4f }
 @if(TRACKS)
 // место и время; вбок x, z, вид, плотность (дробная часть вида это путь)
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> marks: array<Mark>;
-@if(SMOKE || HALO || LIGHTS || FIRE)
+@if(SMOKE || HALO || LIGHTS || FIRE || GLOW || BLOB)
+// блики фар: место и размер, цвет и сила; пятна под машинами: место и половина длины, направление и половина ширины, верх
 // трубы: место и дым; лампы и костры: место и сила; дальние огни: сила, у фонарей на 10 больше
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> pipes: array<vec4f>;
 
@@ -402,10 +398,10 @@ fn vertex(@location(0) v: vec3f) -> Out {
 }
 @if(GLOW) {
     let n = u32(id) - 1u;
-    if n > 3u || F.glow[n * 2u + 1u].w < .01 { return o; }
-    let a = F.glow[n * 2u];
+    let a = pipes[n * 2u];
+    o.color = pipes[n * 2u + 1u];
+    if o.color.w < .01 { return o; }
     p = a.xyz + (W.eye_x.xyz * q.x + W.eye_y.xyz * q.y) * a.w * .5;
-    o.color = F.glow[n * 2u + 1u];
 }
 @if(LIGHTS) {
     // огни второй деревни
@@ -449,7 +445,11 @@ fn vertex(@location(0) v: vec3f) -> Out {
     o.color = vec4f(vec3f(.10, .10, .11) * (W.amb * 1.6 + W.sun * .35), 1.);
 }
 @if(BLOB) {
-    p = F.car + F.dir * (F.blob.z + q.x * F.blob.x) + cross(F.dir, F.up.xyz) * q.y * F.blob.y + F.up.xyz * .035;
+    let n = (u32(id) - 1u) * 3u;
+    let a = pipes[n];
+    let f = pipes[n + 1u];
+    if f.w < .01 { return o; }
+    p = a.xyz + f.xyz * (q.x * a.w) + cross(f.xyz, pipes[n + 2u].xyz) * (q.y * f.w);
     o.color = vec4f(.010, .008, .014, .80);
 }
     o.world = p;

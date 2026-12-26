@@ -26,7 +26,7 @@ use std::collections::HashMap;
 pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build).add_systems(Update, tick.after(Shoot).after(crate::far::fly));
+        app.add_systems(Startup, build).add_systems(Update, tick.after(Shoot).after(crate::far::fly).after(crate::fleet::show));
     }
 }
 
@@ -80,6 +80,8 @@ struct Fx {
     soft_buffer: Handle<ShaderBuffer>,
     hard_buffer: Handle<ShaderBuffer>,
     mark_buffer: Handle<ShaderBuffer>,
+    glow_buffer: Handle<ShaderBuffer>,
+    blob_buffer: Handle<ShaderBuffer>,
     soft: Ring,
     hard: Ring,
     marks: Vec<[[f32; 4]; 2]>,
@@ -126,6 +128,7 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
     let fires = full(life.fires.clone());
     let (light_count, fire_count) = (lights.len() as u32, fires.len() as u32);
     let (light_buffer, fire_buffer) = (buffers.add(ShaderBuffer::from(lights)), buffers.add(ShaderBuffer::from(fires)));
+    let (glow_buffer, blob_buffer) = (bits(&mut buffers, GLOWS * 2), bits(&mut buffers, BLOBS * 3));
     let list = [
         (Layer::Rain, RAIN as u32, &values),
         (Layer::Splash, SPLASH as u32, &values),
@@ -140,8 +143,8 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
         (Layer::Tracks, TAPE as u32 * 4, &mark_buffer),
         (Layer::Smoke, smoke, &pipe_buffer),
         (Layer::Halo, lamp_count, &lamp_buffer),
-        (Layer::Glow, 4, &values),
-        (Layer::Blob, 1, &values),
+        (Layer::Glow, GLOWS as u32, &glow_buffer),
+        (Layer::Blob, BLOBS as u32, &blob_buffer),
         (Layer::Lights, light_count, &light_buffer),
         (Layer::Fire, fire_count * 5, &fire_buffer),
         (Layer::Cranes, 0, &values),
@@ -162,6 +165,8 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
         soft_buffer,
         hard_buffer,
         mark_buffer,
+        glow_buffer,
+        blob_buffer,
         soft: Ring::new(SOFT),
         hard: Ring::new(HARD),
         marks: vec![[[0.0; 4]; 2]; TAPE * 4],
@@ -187,7 +192,10 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
 }
 
 /// Общие значения в vec4: 15 строк, след, блики, машина, высоты.
-const ROWS: usize = 15 + TRAIL + 12 + (HN * HN / 4) as usize;
+/// Сколько бликов и пятен бывает сразу.
+const GLOWS: usize = 96;
+const BLOBS: usize = 96;
+const ROWS: usize = 15 + TRAIL + 2 + (HN * HN / 4) as usize;
 
 struct Born {
     p: [f64; 3],
@@ -558,7 +566,7 @@ fn tick(
             Layer::Lights => s.night > 0.3,
             Layer::Cranes => cranes.fly,
             Layer::Halo => s.night > 0.2 && skies.adv,
-            Layer::Glow => lamps.glow.iter().skip(1).step_by(2).any(|g| g[3] > 0.01),
+            Layer::Glow => !lamps.glow.is_empty(),
         };
         let want = if on { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {
@@ -586,12 +594,17 @@ fn tick(
         more.map(|x| x as f32),
     ]);
     r.extend(fx.trail);
-    r.extend(lamps.glow);
-    r.push(v4(player.pose.q.rot(V3::Y), 0.0));
-    r.push([(car.pass.length * 0.5825) as f32, (car.pass.width * 0.67) as f32, (car.pass.mid - car.pass.ox) as f32, 0.0]);
     r.push(v4(cranes.p, if cranes.fly { 1.0 } else { 0.0 }));
     r.push([cranes.dir[0] as f32, cranes.dir[1] as f32, 0.0, 0.0]);
     r.extend(fx.heights.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]));
+    // пустые места гаснут: сила и ширина ноль
+    let fill = |from: Vec<[f32; 4]>, n: usize| from.into_iter().chain(std::iter::repeat([0.0; 4])).take(n).collect::<Vec<_>>();
+    for (h, rows) in [(&fx.glow_buffer, fill(lamps.glow.concat(), GLOWS * 2)), (&fx.blob_buffer, fill(lamps.blobs.concat(), BLOBS * 3))] {
+        if let Some(mut b) = buffers.get_mut(h) {
+            b.clear();
+            b.extend(rows);
+        }
+    }
     if let Some(mut b) = buffers.get_mut(&fx.values) {
         b.clear();
         b.extend(r);

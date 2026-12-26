@@ -28,7 +28,7 @@ const MOVING: f32 = 630.0;
 pub struct FleetPlugin;
 impl Plugin for FleetPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreStartup, settle).add_systems(Update, acts.before(Blend)).add_systems(Update, show.after(Shoot).before(car::send).before(Written));
+        app.add_systems(PreStartup, settle).add_systems(Update, acts.before(Blend)).add_systems(Update, show.after(Shoot).after(car::shine).before(car::send).before(Written));
     }
 }
 
@@ -284,7 +284,7 @@ fn rolled(pass: &Passport, way: f64) -> impl Fn(&str) -> Option<(f64, f64)> {
 
 /// Картинки идут за логикой: новые машины собираются, пропавшие разбираются.
 #[allow(clippy::too_many_arguments)]
-fn show(
+pub fn show(
     mut commands: Commands,
     time: Res<Time>,
     fixed: Res<Time<Fixed>>,
@@ -338,6 +338,8 @@ fn show(
         let haz = t.haz > 0.0 && blink;
         let l = Lights { on, brake: t.brake, left: haz, right: haz, reverse: false };
         garage.paint(car.slot, car.color, l, dirty(t.dirt), m.q.rot(V3::Y), m.p);
+        car.glare(&mut lamps, m.p, m.q, l, eye.translation, e);
+        car::blob(&mut lamps, &t.pass, m.p, m.q, eye.translation);
         if near == Some(i) {
             car.beam(&mut lamps.heads[1], m.p, m.q, on, e.night);
             // её слышно, и за ней тянется шлейф брызг
@@ -346,6 +348,8 @@ fn show(
         if let (Some(view), Some((p, q)), Some(tail)) = (tail, m.tail, &t.tail) {
             view.place(&Stance { p, q, steer: 0.0, lean: 0.0, roll: 0.0, pitch: 0.0 }, rolled(&tail.pass, m.way), &mut places);
             garage.paint(view.slot, view.color, l, dirty(t.dirt), q.rot(V3::Y), p);
+            view.glare(&mut lamps, p, q, l, eye.translation, e);
+            car::blob(&mut lamps, &tail.pass, p, q, eye.translation);
         }
     }
 
@@ -367,10 +371,16 @@ fn show(
         view.leg(!hung, &mut commands);
         let wheel = |name: &str| b.pass.contacts.iter().zip(&pose.wheels).find(|(c, _)| c.3.as_deref() == Some(name)).map(|(_, (dy, roll))| (clamp(*dy, -0.08, 0.1), *roll));
         view.place(&Stance { p: ground, q: pose.q, steer: 0.0, lean: 0.0, roll: 0.0, pitch: 0.0 }, wheel, &mut places);
-        garage.paint(view.slot, view.color, if hung { panel.shown(&player) } else { Lights::default() }, dirty(t.dirt), pose.q.rot(V3::Y), ground);
+        let l = if hung { panel.shown(&player) } else { Lights::default() };
+        garage.paint(view.slot, view.color, l, dirty(t.dirt), pose.q.rot(V3::Y), ground);
+        view.glare(&mut lamps, ground, pose.q, l, eye.translation, e);
+        car::blob(&mut lamps, &b.pass, ground, pose.q, eye.translation);
     }
 
     /* стоящие */
+    for o in &c.fleet.parked {
+        car::blob(&mut lamps, &o.pass, o.at.p, o.at.q, eye.translation);
+    }
     if std::mem::take(&mut c.shown.stale) {
         let parked = &c.fleet.parked;
         c.shown.parked.retain(|key, (slot, e)| {
