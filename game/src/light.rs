@@ -24,7 +24,7 @@ pub const GRASS: f32 = 120.0;
 pub struct LightPlugin;
 impl Plugin for LightPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Skies>().init_resource::<Lamps>().add_systems(Startup, sun).add_systems(Update, (keys, tick).chain().before(crate::drive::Blend)).add_systems(Update, write.in_set(Written).after(Shoot));
+        app.init_resource::<Skies>().init_resource::<Lamps>().add_systems(PreStartup, lamps).add_systems(Startup, sun).add_systems(Update, (keys, tick).chain().before(crate::drive::Blend)).add_systems(Update, nearest.before(write).after(Shoot)).add_systems(Update, write.in_set(Written).after(Shoot));
     }
 }
 
@@ -73,8 +73,35 @@ pub struct Lamps {
     /// шесть ближних ламп и окон
     pub near: [[f32; 4]; 6],
     pub brake: [f32; 4],
+    /// все лампы карты: место и сила
+    pub all: Vec<[f32; 4]>,
+    wait: f32,
+    /// блики на своей машине: место и размер, цвет и сила
+    pub glow: [[f32; 4]; 8],
     /// примятая трава
     pub press: Vec<[f32; 4]>,
+}
+
+/// Лампы на столбах и свет из окон.
+fn lamps(world: Res<crate::Baked>, mut l: ResMut<Lamps>) {
+    let about: serde_json::Value = std::fs::read(world.assets.join("world/world.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let n = |v: &serde_json::Value, k: &str, or: f64| v[k].as_f64().unwrap_or(or) as f32;
+    l.all = about["lamps"].as_array().into_iter().flatten().filter(|a| a["on"].as_bool().unwrap_or(true)).map(|a| [n(a, "x", 0.0), n(a, "y", 0.0), n(a, "z", 0.0), n(a, "k", 1.0)]).collect();
+}
+
+/// Светят только шесть ближайших ламп, список пересматривается раз в 0,3 с.
+fn nearest(time: Res<Time>, s: Res<Skies>, eye: Single<&Transform, With<Eye>>, mut l: ResMut<Lamps>, mut six: Local<[[f32; 4]; 6]>) {
+    let l = &mut *l;
+    l.wait -= time.delta_secs();
+    if l.wait <= 0.0 {
+        l.wait = 0.3;
+        let at = eye.translation;
+        let d = |a: &[f32; 4]| (a[0] - at.x).powi(2) + (a[2] - at.z).powi(2);
+        l.all.sort_by(|a, b| d(a).total_cmp(&d(b)));
+        *six = std::array::from_fn(|i| l.all.get(i).copied().unwrap_or_default());
+    }
+    let night = s.sky.env.night as f32;
+    l.near = six.map(|a| [a[0], a[1], a[2], a[3] * night]);
 }
 
 #[derive(Component)]

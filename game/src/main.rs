@@ -154,7 +154,8 @@ fn shoot(mut shot: ResMut<Shot>, mut commands: Commands, pipelines: Res<post::Wa
     if shot.frames % 10 == 1 {
         info!("кадр {}, {:.0} с, шейдеров в работе {left}", shot.frames, time.elapsed_secs());
     }
-    if !shot.taken && shot.frames >= 8 && left == 0 {
+    // шейдер с ошибкой остаётся в очереди навсегда: через две минуты снимаем как есть
+    if !shot.taken && shot.frames >= 8 && (left == 0 || time.elapsed_secs() > 120.0) {
         shot.taken = true;
         info!("снимок на кадре {}, {:.0} с", shot.frames, time.elapsed_secs());
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(shot.path.clone())).observe(|_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {

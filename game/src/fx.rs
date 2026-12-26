@@ -6,7 +6,7 @@ use crate::{
     car::Panel,
     cards::blanks,
     drive::{Land, Player},
-    light::Skies,
+    light::{Lamps, Skies},
     look::{FxLook, Layer, Looks},
 };
 use bevy::{
@@ -104,7 +104,7 @@ struct Fx {
     pub forest: f64,
 }
 
-fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut buffers: ResMut<Assets<ShaderBuffer>>, mut mats: ResMut<Assets<FxLook>>) {
+fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Res<Lamps>, mut meshes: ResMut<Assets<Mesh>>, mut buffers: ResMut<Assets<ShaderBuffer>>, mut mats: ResMut<Assets<FxLook>>) {
     let values = buffers.add(ShaderBuffer::from(vec![[0.0f32; 4]; ROWS]));
     let bits = |b: &mut Assets<ShaderBuffer>, n: usize| b.add(ShaderBuffer::from(vec![[0.0f32; 4]; n]));
     let (soft_buffer, hard_buffer, mark_buffer) = (bits(&mut buffers, SOFT * 5), bits(&mut buffers, HARD * 5), bits(&mut buffers, TAPE * 4 * 2));
@@ -116,6 +116,9 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshe
     }
     let smoke = pipes.len() as u32 * 12;
     let pipe_buffer = buffers.add(ShaderBuffer::from(pipes));
+    let all = if lamps.all.is_empty() { vec![[0.0; 4]] } else { lamps.all.clone() };
+    let lamp_count = all.len() as u32;
+    let lamp_buffer = buffers.add(ShaderBuffer::from(all));
     let list = [
         (Layer::Rain, RAIN as u32, &values),
         (Layer::Splash, SPLASH as u32, &values),
@@ -129,10 +132,13 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshe
         (Layer::Hard, HARD as u32, &hard_buffer),
         (Layer::Tracks, TAPE as u32 * 4, &mark_buffer),
         (Layer::Smoke, smoke, &pipe_buffer),
+        (Layer::Halo, lamp_count, &lamp_buffer),
+        (Layer::Glow, 4, &values),
+        (Layer::Blob, 1, &values),
     ];
     for (layer, count, extra) in list {
         let look = mats.add(FxLook { world: looks.world.clone(), fx: values.clone(), extra: extra.clone(), layer });
-        commands.spawn((layer, Mesh3d(meshes.add(blanks(count, [-1.0, 1.0]))), MeshMaterial3d(look), Transform::default(), if layer == Layer::Smoke { Visibility::Inherited } else { Visibility::Hidden }, NoFrustumCulling, NoAutoAabb, NotShadowCaster));
+        commands.spawn((layer, Mesh3d(meshes.add(blanks(count, [-1.0, 1.0]))), MeshMaterial3d(look), Transform::default(), if matches!(layer, Layer::Smoke | Layer::Blob) { Visibility::Inherited } else { Visibility::Hidden }, NoFrustumCulling, NoAutoAabb, NotShadowCaster));
     }
     let mut trees = HashMap::new();
     for k in world.layout.kinds.iter().filter(|k| k.cls == "tree") {
@@ -169,8 +175,8 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshe
     });
 }
 
-/// Общие значения в vec4: 15 строк, след, высоты.
-const ROWS: usize = 15 + TRAIL + (HN * HN / 4) as usize;
+/// Общие значения в vec4: 15 строк, след, блики, машина, высоты.
+const ROWS: usize = 15 + TRAIL + 10 + (HN * HN / 4) as usize;
 
 struct Born {
     p: [f64; 3],
@@ -400,6 +406,7 @@ fn tick(
     player: Res<Player>,
     panel: Res<Panel>,
     skies: Res<Skies>,
+    lamps: Res<Lamps>,
     eye: Single<(&Transform, &Projection), With<Eye>>,
     window: Single<&Window>,
     mut layers: Query<(&Layer, &mut Visibility)>,
@@ -521,7 +528,9 @@ fn tick(
             Layer::Soft => t < fx.soft.until,
             Layer::Hard => t < fx.hard.until,
             Layer::Tracks => t - fx.seen < 110.0,
-            Layer::Smoke => true,
+            Layer::Smoke | Layer::Blob => true,
+            Layer::Halo => s.night > 0.2 && skies.adv,
+            Layer::Glow => lamps.glow.iter().skip(1).step_by(2).any(|g| g[3] > 0.01),
         };
         let want = if on { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {
@@ -549,6 +558,9 @@ fn tick(
         more.map(|x| x as f32),
     ]);
     r.extend(fx.trail);
+    r.extend(lamps.glow);
+    r.push(v4(player.pose.q.rot(V3::Y), 0.0));
+    r.push([(car.pass.length * 0.5825) as f32, (car.pass.width * 0.67) as f32, (car.pass.mid - car.pass.ox) as f32, 0.0]);
     r.extend(fx.heights.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]));
     if let Some(mut b) = buffers.get_mut(&fx.values) {
         b.clear();

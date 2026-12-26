@@ -495,6 +495,9 @@ pub enum Layer {
     Hard,
     Tracks,
     Smoke,
+    Halo,
+    Glow,
+    Blob,
 }
 impl Layer {
     /// Ключ шейдера и место среди прозрачного: больше значит позже.
@@ -512,6 +515,9 @@ impl Layer {
             Layer::Hard => ("HARD", 6.0),
             Layer::Tracks => ("TRACKS", 1.0),
             Layer::Smoke => ("SMOKE", 3.0),
+            Layer::Halo => ("HALO", 6.0),
+            Layer::Glow => ("GLOW", 6.0),
+            Layer::Blob => ("BLOB", 2.0),
         }
     }
 }
@@ -540,7 +546,11 @@ impl Material for FxLook {
         "shaders/fx.wesl".into()
     }
     fn alpha_mode(&self) -> AlphaMode {
-        if matches!(self.layer, Layer::Leaves | Layer::Wings) { AlphaMode::Opaque } else { AlphaMode::Blend }
+        match self.layer {
+            Layer::Leaves | Layer::Wings => AlphaMode::Opaque,
+            Layer::Halo | Layer::Glow => AlphaMode::Add,
+            _ => AlphaMode::Blend,
+        }
     }
     fn depth_bias(&self) -> f32 {
         self.layer.about().1 * ORDER

@@ -353,7 +353,8 @@ fn follow(player: Res<Player>, land: Res<Land>, panel: Res<Panel>, bodies: Query
 }
 
 /// Лампы машины и свет от них на дороге.
-fn shine(player: Res<Player>, controls: Res<Controls>, panel: Res<Panel>, skies: Res<Skies>, fleet: Option<Res<Fleet>>, bodies: Query<&Body>, mut lamps: ResMut<Lamps>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
+#[allow(clippy::too_many_arguments)]
+fn shine(eye: Single<&Transform, With<crate::camera::Eye>>, player: Res<Player>, controls: Res<Controls>, panel: Res<Panel>, skies: Res<Skies>, fleet: Option<Res<Fleet>>, bodies: Query<&Body>, mut lamps: ResMut<Lamps>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
     let (Some(fleet), Some(body)) = (fleet, bodies.iter().next()) else { return };
     let (pose, pass) = (&player.pose, &player.car.pass);
     let night = skies.sky.env.night;
@@ -365,6 +366,22 @@ fn shine(player: Res<Player>, controls: Res<Controls>, panel: Res<Panel>, skies:
     let at = pose.q.rot(v3(body.tail.x - 0.25, 0.7, 0.0) - shift) + ground;
     let k = if brake { 0.9 } else if panel.lights > 0 { 0.16 } else { 0.0 } * (0.25 + 0.75 * night);
     lamps.brake = [at.x as f32, at.y as f32, at.z as f32, k as f32];
+    // блики ламп видны, если смотреть навстречу
+    let to = eye.translation - Vec3::from_array(ground.f32());
+    let (far, facing) = (to.length(), to.normalize_or_zero().dot(Vec3::from_array(pose.q.rot(V3::X).f32())));
+    let big = 1.0 + (far * 0.018).min(4.0);
+    let front = facing.max(0.0).powi(3) * (0.35 + 0.65 * night + 0.3 * skies.sky.env.rain) as f32 * if panel.lights == 2 { 1.3 } else { 0.9 };
+    let back = (-facing).max(0.0).powf(1.5) * if brake { 0.7 } else { 0.20 * (0.3 + night as f32) };
+    let lit = panel.lights > 0;
+    let spot = |x: f64, y: f64, z: f64| (pose.q.rot(v3(x, y, z) - shift) + ground).f32();
+    for (i, z) in [-1.0, 1.0].into_iter().enumerate() {
+        let a = spot(body.head.x + 0.12, body.head.y, body.head.z * z);
+        let b = spot(body.tail.x - 0.08, body.tail.y, body.tail.z * z);
+        lamps.glow[i * 2] = [a[0], a[1], a[2], 1.5 * big];
+        lamps.glow[i * 2 + 1] = [1.0, 0.760, 0.456, if lit { front } else { 0.0 }];
+        lamps.glow[i * 2 + 4] = [b[0], b[1], b[2], 0.9 * (1.0 + (big - 1.0) * 0.5)];
+        lamps.glow[i * 2 + 5] = [1.0, 0.0144, 0.0052, if brake || lit { back } else { 0.0 }];
+    }
     // след на траве: пока одна точка, впереди середины машины
     let f = pose.p + pose.q.rot(V3::X) * 1.2;
     lamps.press = vec![[f.x as f32, f.z as f32, 1.0, 0.0]];

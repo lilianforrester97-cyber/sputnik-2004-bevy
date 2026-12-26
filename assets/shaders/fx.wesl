@@ -11,6 +11,9 @@
 // check: VIEW_PROJECTION_PERSPECTIVE, HARD
 // check: VIEW_PROJECTION_PERSPECTIVE, TRACKS
 // check: VIEW_PROJECTION_PERSPECTIVE, SMOKE
+// check: VIEW_PROJECTION_PERSPECTIVE, HALO
+// check: VIEW_PROJECTION_PERSPECTIVE, GLOW
+// check: VIEW_PROJECTION_PERSPECTIVE, BLOB
 import super::world::{W, sst, vn, air};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 
@@ -38,6 +41,11 @@ struct Fx {
     more: vec4f,
     // след машины для листьев: x, z, сила, время
     trail: array<vec4f, 14>,
+    // блики фар и стоп-сигналов: место и размер, цвет и сила
+    glow: array<vec4f, 8>,
+    // верх машины; пятно под ней: половина длины, половина ширины, сдвиг вперёд
+    up: vec4f,
+    blob: vec4f,
     // высоты земли вокруг, клетка 2 м, адрес по кругу
     heights: array<f32, 4096>,
 }
@@ -50,7 +58,8 @@ struct Mark { p: vec4f, s: vec4f }
 @if(TRACKS)
 // место и время; вбок x, z, вид, плотность (дробная часть вида это путь)
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> marks: array<Mark>;
-@if(SMOKE)
+@if(SMOKE || HALO)
+// трубы: место и дым; лампы: место и сила
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> pipes: array<vec4f>;
 
 struct Out {
@@ -372,8 +381,31 @@ fn vertex(@location(0) v: vec3f) -> Out {
     o.s = vec4f(t, 0., 0., 0.);
     o.color = vec4f((W.amb * 1.15 + W.sun * .30) * .85 + W.adv * W.night * (W.sun * 1.5 + vec3f(.16, .085, .03) * exp(-t * 7.)), sst(0., .08, t) * (1. - t) * .42 * (1. + .5 * W.night * W.adv));
 }
+@if(HALO) {
+    // ореол лампы: квадрат к камере, на 0.6 м ближе самой лампы
+    let a = pipes[u32(id) - 1u];
+    let d = dot(a.xyz - W.cam, -W.eye_z.xyz);
+    let k = W.adv * sst(.25, .8, W.night) * a.w * (1. - sst(420., 700., d)) * sst(1.5, 6., d);
+    if k <= .004 { return o; }
+    let size = select(1.5, 2.4, a.w >= .8) * (1. + d * .006) * (1. + 1.2 * clamp(W.fog_k * 60. + W.rain * .5, 0., 1.));
+    p = a.xyz + (W.eye_x.xyz * q.x + W.eye_y.xyz * q.y) * size + W.eye_z.xyz * .6;
+    o.color = vec4f(1., .62, .27, k);
+}
+@if(GLOW) {
+    let n = u32(id) - 1u;
+    if n > 3u || F.glow[n * 2u + 1u].w < .01 { return o; }
+    let a = F.glow[n * 2u];
+    p = a.xyz + (W.eye_x.xyz * q.x + W.eye_y.xyz * q.y) * a.w * .5;
+    o.color = F.glow[n * 2u + 1u];
+}
+@if(BLOB) {
+    p = F.car + F.dir * (F.blob.z + q.x * F.blob.x) + cross(F.dir, F.up.xyz) * q.y * F.blob.y + F.up.xyz * .035;
+    o.color = vec4f(.010, .008, .014, .80);
+}
     o.world = p;
     o.position = position_world_to_clip(p);
+@if(BLOB)
+    o.position.z += .00012 * o.position.w;
 @if(TRACKS)
     // приподнять к глазу: глубина обратная
     o.position.z += .00035 * o.position.w;
@@ -423,6 +455,20 @@ fn fragment(i: Out) -> @location(0) vec4f {
 }
 @if(SMOKE)
     a *= sst(1., .1, r + (vn(u * 2.3 + i.s.x * 9. + i.world.xz * .1) - .5) * .7);
+// сложение: прозрачность 0 при умноженном цвете
+@if(HALO) {
+    let k = max(0., 1. - r);
+    return vec4f(c * (pow(k, 2.4) * .24 + sst(.10, 0., r) * .8) * a, 0.);
+}
+@if(GLOW) {
+    var k = 0.;
+    if r < .18 { k = mix(1., .55, r / .18); } else if r < .5 { k = mix(.55, .12, (r - .18) / .32); } else if r < 1. { k = mix(.12, 0., (r - .5) * 2.); }
+    return vec4f(c * k * a, 0.);
+}
+@if(BLOB) {
+    let k = abs(u);
+    return vec4f(c, a * (1. - sst(.55, 1., k.x)) * (1. - sst(.45, 1., k.y)));
+}
 @if(LEAVES) {
     if r > 1. { discard; }
     let n = normalize(i.s.xyz);
