@@ -28,8 +28,6 @@ impl Plugin for FarPlugin {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Life {
-    /// место и размер костра
-    pub fires: Vec<[f32; 4]>,
     pub jumps: Vec<[f32; 3]>,
     /// середина ручья: x, z
     pub brook: Option<[f64; 2]>,

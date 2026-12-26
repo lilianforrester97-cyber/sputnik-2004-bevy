@@ -14,7 +14,8 @@ use bevy::{
     prelude::*,
 };
 use sputnik_core::{
-    fauna::{Fauna, Herds, KINDS, NEAR, Spot},
+    fauna::{Animal, Fauna, Herd, Herds, KINDS, NEAR, Spot},
+    map::Map,
     vec::V3,
 };
 use std::path::Path;
@@ -36,6 +37,32 @@ pub struct Wild {
     birds: Vec<Entity>,
 }
 impl Wild {
+    /// Редактор карты: стадо встаёт, переезжает, меняет число голов или исчезает (`h` пусто). Возвращает его номер.
+    pub fn arrange(&mut self, commands: &mut Commands, looks: &Looks, land: &Land, i: Option<u32>, h: Option<Herd>) -> Option<u32> {
+        let n = i.map_or(self.fauna.herds.len(), |i| i as usize);
+        match (h, i) {
+            (Some(h), None) => self.fauna.herds.push(h),
+            (Some(h), Some(_)) if self.fauna.herds[n].n == h.n => {
+                self.fauna.carry(n, h.x, h.z);
+                return i;
+            }
+            (Some(h), Some(_)) => self.fauna.herds[n] = h,
+            (None, Some(_)) => self.fauna.herds[n].n = 0,
+            (None, None) => return None,
+        }
+        self.fauna.heads(n, self.fauna.herds[n].n, &land.map, &land.col);
+        for e in self.animals.drain(..) {
+            commands.entity(e).despawn();
+        }
+        self.animals = self.fauna.all.iter().map(|o| spawn(commands, looks, self.sets[o.kind].get(o.look).and_then(Option::as_ref), KINDS[o.kind].id)).collect();
+        Some(n as u32)
+    }
+    /// Середина и радиус зверя: по ним его выбирают мышью.
+    pub fn ball(&self, o: &Animal, map: &Map) -> ([f64; 3], f64) {
+        let s = o.spot(map);
+        let b = self.sets[o.kind].get(o.look).and_then(Option::as_ref).map_or(Aabb::default(), |b| b.aabb);
+        ([s.p.x, s.p.y + b.center.y as f64 * s.scale, s.p.z], b.half_extents.length() as f64 * s.scale)
+    }
     pub fn new(herds: Herds, land: &Land) -> Wild {
         Wild { fauna: Fauna::new(herds, &land.map, &land.col), sets: Vec::new(), eagle: None, animals: Vec::new(), birds: Vec::new() }
     }
@@ -115,18 +142,19 @@ fn gather(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut wild
     if moving < jobs.len() {
         warn!("поз зверей нет, {} обликов из {} стоят в одной позе: запустите tools/export/animals.mjs", jobs.len() - moving, jobs.len());
     }
-    let look = &looks.props[Form::Solid as usize];
-    let mut spawn = |b: Option<&Beast>, name: &'static str| {
-        let mut e = commands.spawn((Name::new(name), Transform::default(), Visibility::Hidden));
-        if let Some((b, m)) = b.and_then(|b| Some((b, b.mesh(0, 1, 0.0)?))) {
-            // метка: обычная яркость
-            e.insert((Mesh3d(m.clone()), MeshMaterial3d(look.clone()), MeshTag::new(32768), b.aabb, NoAutoAabb));
-        }
-        e.id()
-    };
-    wild.animals = wild.fauna.all.iter().map(|o| spawn(wild.sets[o.kind].get(o.look).and_then(Option::as_ref), KINDS[o.kind].id)).collect();
-    wild.birds = wild.fauna.birds.iter().map(|_| spawn(wild.eagle.as_ref(), "eagle")).collect();
+    wild.animals = wild.fauna.all.iter().map(|o| spawn(&mut commands, &looks, wild.sets[o.kind].get(o.look).and_then(Option::as_ref), KINDS[o.kind].id)).collect();
+    wild.birds = wild.fauna.birds.iter().map(|_| spawn(&mut commands, &looks, wild.eagle.as_ref(), "eagle")).collect();
     info!("зверей {}, сеток {count}, за {:.2} с", wild.animals.len(), start.elapsed().as_secs_f32());
+}
+
+/// Один зверь: пока его не видно, спрятан.
+fn spawn(commands: &mut Commands, looks: &Looks, b: Option<&Beast>, name: &'static str) -> Entity {
+    let mut e = commands.spawn((Name::new(name), Transform::default(), Visibility::Hidden));
+    if let Some((b, m)) = b.and_then(|b| Some((b, b.mesh(0, 1, 0.0)?))) {
+        // метка: обычная яркость
+        e.insert((Mesh3d(m.clone()), MeshMaterial3d(looks.props[Form::Solid as usize].clone()), MeshTag::new(32768), b.aabb, NoAutoAabb));
+    }
+    e.id()
 }
 
 fn place(t: &mut Transform, s: &Spot) {

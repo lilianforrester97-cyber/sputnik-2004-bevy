@@ -26,7 +26,7 @@ use std::collections::HashMap;
 pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build).add_systems(Update, tick.after(Shoot).after(crate::far::fly).after(crate::fleet::show));
+        app.init_resource::<Refill>().add_systems(Startup, build).add_systems(Update, refill.before(tick)).add_systems(Update, tick.after(Shoot).after(crate::far::fly).after(crate::fleet::show));
     }
 }
 
@@ -110,7 +110,7 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
     let values = buffers.add(ShaderBuffer::from(vec![[0.0f32; 4]; ROWS]));
     let bits = |b: &mut Assets<ShaderBuffer>, n: usize| b.add(ShaderBuffer::from(vec![[0.0f32; 4]; n]));
     let (soft_buffer, hard_buffer, mark_buffer) = (bits(&mut buffers, SOFT * 5), bits(&mut buffers, HARD * 5), bits(&mut buffers, TAPE * 4 * 2));
-    let about: Value = std::fs::read(world.assets.join("world/world.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let about = &world.about;
     let n = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0) as f32;
     let mut pipes: Vec<[f32; 4]> = about["smokes"].as_array().into_iter().flatten().map(|s| [n(s, "x"), n(s, "y"), n(s, "z"), if s["on"].as_bool().unwrap_or(true) { 1.0 } else { 0.0 }]).collect();
     if pipes.is_empty() {
@@ -125,7 +125,7 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
     let full = |l: Vec<[f32; 4]>| if l.is_empty() { vec![[0.0; 4]] } else { l };
     // у фонарей сила на 10 больше: по этому шейдер отличает их от окон
     let lights = full(life.lights.iter().map(|l| [l[0], l[1], l[2], l[3] + l[4] * 10.0]).collect());
-    let fires = full(life.fires.clone());
+    let fires = full(about["fauna"]["extra"]["fires"].as_array().into_iter().flatten().map(|f| [n(f, "x"), n(f, "y"), n(f, "z"), f["k"].as_f64().unwrap_or(1.0) as f32]).collect());
     let (light_count, fire_count) = (lights.len() as u32, fires.len() as u32);
     let (light_buffer, fire_buffer) = (buffers.add(ShaderBuffer::from(lights)), buffers.add(ShaderBuffer::from(fires)));
     let (glow_buffer, blob_buffer) = (bits(&mut buffers, GLOWS * 2), bits(&mut buffers, BLOBS * 3));
@@ -189,6 +189,31 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
         trees,
         forest: 0.0,
     });
+}
+
+/// Новые списки труб, ламп и костров после правки карты: место и сила.
+#[derive(Resource, Default)]
+pub struct Refill(pub Vec<(Layer, Vec<[f32; 4]>)>);
+
+/// Буфер и заготовка нужной длины встают на место прежних.
+fn refill(mut commands: Commands, mut new: ResMut<Refill>, looks: Res<Looks>, fx: Res<Fx>, layers: Query<(Entity, &Layer)>, mut meshes: ResMut<Assets<Mesh>>, mut buffers: ResMut<Assets<ShaderBuffer>>, mut mats: ResMut<Assets<FxLook>>) {
+    if new.0.is_empty() {
+        return;
+    }
+    for (layer, mut list) in new.0.drain(..) {
+        let Some((e, _)) = layers.iter().find(|l| *l.1 == layer) else { continue };
+        if list.is_empty() {
+            list.push([0.0; 4]);
+        }
+        let each = match layer {
+            Layer::Smoke => 12,
+            Layer::Fire => 5,
+            _ => 1,
+        };
+        let mesh = meshes.add(blanks(list.len() as u32 * each, [-1.0, 1.0]));
+        let look = mats.add(FxLook { world: looks.world.clone(), fx: fx.values.clone(), extra: buffers.add(ShaderBuffer::from(list)), layer });
+        commands.entity(e).insert((Mesh3d(mesh), MeshMaterial3d(look)));
+    }
 }
 
 /// Общие значения в vec4: 15 строк, след, блики, машина, высоты.

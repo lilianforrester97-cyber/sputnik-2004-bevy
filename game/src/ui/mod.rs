@@ -3,13 +3,14 @@
 //! Все размеры в единицах `u`: `RemSize` равен одной единице, поэтому `rem(84)` это 84u. Рисунки (приборы, карты,
 //! надписи с обводкой) готовит крейт sputnik_draw на процессоре.
 mod control;
+mod editor;
 mod hud;
 mod keep;
 mod kit;
 mod map;
 mod pages;
 
-pub use map::Marks;
+pub use map::{Big, Marks, Sights};
 
 use crate::{Baked, Mode, camera::Shoot, option};
 use bevy::{prelude::*, text::DEFAULT_FONT_DATA, ui::UiSystems};
@@ -32,6 +33,7 @@ impl Plugin for UiPlugin {
             .init_resource::<map::Big>()
             .add_message::<Say>()
             .add_message::<Beep>()
+            .add_plugins(editor::PanelPlugin)
             .add_systems(PreStartup, (fonts, map::sights, keep::restore))
             .add_systems(Startup, (pages::build, keep::hang))
             .add_systems(PreUpdate, units.after(UiSystems::Focus))
@@ -51,12 +53,14 @@ pub enum Screen {
     Map,
     Photo,
     Fly,
+    /// Редактор карты.
+    Edit,
     /// Приборы.
     Drive,
 }
-const SCREENS: usize = 9;
+const SCREENS: usize = 10;
 
-/// С чего начинать: меню, а с ключами `--drive`, `--shot`, `--play` сразу езда. `--screen имя` открывает нужный экран, это для снимков: menu, pause, settings, garage, controls, map, photo, fly, drive.
+/// С чего начинать: меню, а с ключами `--drive`, `--shot`, `--play` сразу езда. `--screen имя` открывает нужный экран, это для снимков: menu, pause, settings, garage, controls, map, photo, fly, edit, drive.
 fn start() -> (Mode, Screen) {
     let has = |k: &str| std::env::args().any(|a| a == k);
     match option("--screen").as_deref() {
@@ -68,6 +72,7 @@ fn start() -> (Mode, Screen) {
         Some("map") => (Mode::Map, Screen::Map),
         Some("photo") => (Mode::Photo, Screen::Photo),
         Some("fly") => (Mode::Fly, Screen::Fly),
+        Some("edit") => (Mode::Edit, Screen::Edit),
         Some(_) => (Mode::Drive, Screen::Drive),
         None if has("--drive") || has("--shot") || has("--play") => (Mode::Drive, Screen::Drive),
         None => (Mode::Menu, Screen::Menu),

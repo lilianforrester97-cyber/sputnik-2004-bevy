@@ -20,7 +20,10 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, futures_lite::future},
 };
 use serde::Deserialize;
-use sputnik_core::lawn::{Lawn, S};
+use sputnik_core::{
+    data::{Layout, Place},
+    lawn::{Lawn, S},
+};
 use std::{
     collections::{BTreeMap, HashMap},
     sync::Arc,
@@ -29,7 +32,7 @@ use std::{
 pub struct CardsPlugin;
 impl Plugin for CardsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (portraits, meadow)).add_systems(Update, grow.after(Shoot));
+        app.add_systems(Startup, (portraits, meadow)).add_systems(Update, (grow, retouch).after(Shoot));
     }
 }
 
@@ -38,6 +41,11 @@ struct Portrait {
     tile: f32,
     w: f32,
     h: f32,
+}
+impl Portrait {
+    fn card(&self, t: &Place, mirror: bool) -> [f32; 8] {
+        [t.pos[0], t.pos[1], t.pos[2], self.tile, t.tint, self.w * t.scale[0], self.h * t.scale[1], if mirror { 1.0 } else { -1.0 }]
+    }
 }
 #[derive(Deserialize)]
 struct Tuft {
@@ -73,40 +81,46 @@ const SQUARE: f32 = 96.0;
 /// Все деревья карты и лес на холмах вокруг неё.
 fn portraits(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut buffers: ResMut<Assets<ShaderBuffer>>, mut mats: ResMut<Assets<CardLook>>) {
     let info = pictures(&world);
-    let mut squares: BTreeMap<(i32, i32), Vec<[f32; 8]>> = BTreeMap::new();
-    let mut put = |c: [f32; 8]| squares.entry(((c[0] / SQUARE).floor() as i32, (c[2] / SQUARE).floor() as i32)).or_default().push(c);
+    // номер предмета рядом с карточкой: у холмов его нет
+    let mut squares: BTreeMap<(i32, i32), Vec<([f32; 8], usize)>> = BTreeMap::new();
+    let mut put = |c: [f32; 8], place| squares.entry(((c[0] / SQUARE).floor() as i32, (c[2] / SQUARE).floor() as i32)).or_default().push((c, place));
     for kind in world.layout.kinds.iter().filter(|k| k.cls == "tree") {
         let Some(p) = info.trees.get(&kind.file) else { continue };
         for (i, t) in world.layout.places(kind).enumerate() {
-            put([t.pos[0], t.pos[1], t.pos[2], p.tile, t.tint, p.w * t.scale[0], p.h * t.scale[1], if i % 2 == 1 { 1.0 } else { -1.0 }]);
+            put(p.card(&t, i % 2 == 1), kind.start + i);
         }
     }
     let hills = std::fs::read(world.assets.join("world/hills.bin")).unwrap_or_default();
     for c in hills.chunks_exact(32) {
-        put(std::array::from_fn(|i| f32::from_le_bytes(c[i * 4..i * 4 + 4].try_into().unwrap())));
+        put(std::array::from_fn(|i| f32::from_le_bytes(c[i * 4..i * 4 + 4].try_into().unwrap())), usize::MAX);
     }
     let mut data: Vec<[f32; 8]> = Vec::new();
     let mut blank: HashMap<u32, Handle<Mesh>> = HashMap::new();
     let mut spots = Vec::new();
+    let mut slots = HashMap::new();
     for l in squares.values() {
         for l in l.chunks(1024) {
             let n = (l.len() as u32).next_power_of_two().max(16);
             let first = data.len() as u32;
             let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-            for c in l {
+            for (i, (c, place)) in l.iter().enumerate() {
+                slots.insert(*place as u32, first + i as u32);
                 let (p, w, h) = (Vec3::new(c[0], c[1], c[2]), c[5] * 0.5, c[6]);
                 lo = lo.min(p - Vec3::new(w, h * 0.05, w));
                 hi = hi.max(p + Vec3::new(w, h, w));
             }
-            data.extend_from_slice(l);
+            data.extend(l.iter().map(|c| c.0));
             // пустые места заготовки: высота 0, шейдер их выбросит
             data.resize(first as usize + n as usize, [0.0; 8]);
             spots.push((first, n, (lo + hi) * 0.5, (hi - lo) * 0.5));
         }
     }
     let count = data.len();
+    // запас в конце: портреты деревьев, которые поставил или передвинул редактор
+    data.resize(count + SPARE as usize, [0.0; 8]);
     let [picture, turns] = sheet(&world, &mut images, "trees", 1);
-    let look = mats.add(CardLook { world: looks.world.clone(), cards: buffers.add(ShaderBuffer::from(data)), picture, turns, sizes: [Vec4::ZERO; 4], sheet: Sheet::Portrait });
+    let cards = buffers.add(ShaderBuffer::from(data.clone()));
+    let look = mats.add(CardLook { world: looks.world.clone(), cards: cards.clone(), picture, turns, sizes: [Vec4::ZERO; 4], sheet: Sheet::Portrait });
     for (first, n, at, half) in &spots {
         let mesh = blank.entry(*n).or_insert_with(|| meshes.add(blanks(*n, [-0.5, 0.5]))).clone();
         let reach = half.length();
@@ -123,6 +137,69 @@ fn portraits(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut m
         ));
     }
     info!("портретов {count}, квадратов {}", spots.len());
+    commands.insert_resource(Portraits { data, cards, look, slots, sizes: info.trees, first: count as u32, used: HashMap::new(), blank: None, stale: false });
+}
+
+/// Сколько портретов может добавить редактор: одна сетка с 16-битными номерами вершин.
+const SPARE: u32 = 4096;
+
+/// Дальние портреты деревьев: редактор убирает их и ставит новые.
+#[derive(Resource)]
+pub struct Portraits {
+    data: Vec<[f32; 8]>,
+    cards: Handle<ShaderBuffer>,
+    look: Handle<CardLook>,
+    /// Предмет в расстановке и его карточка.
+    slots: HashMap<u32, u32>,
+    sizes: HashMap<String, Portrait>,
+    first: u32,
+    /// Запись редактора и её карточка в запасе.
+    used: HashMap<usize, u32>,
+    /// Сетка запаса появляется вместе с первым новым деревом.
+    blank: Option<Entity>,
+    stale: bool,
+}
+
+impl Portraits {
+    /// Предмет карты спрятан или снова виден. Высоту карточки 0 шейдер выбрасывает.
+    pub fn hide(&mut self, layout: &Layout, place: u32, on: bool) {
+        let Some(slot) = self.slots.get(&place) else { return };
+        let (k, t) = (layout.kind(place as usize), layout.place(place as usize));
+        let Some(p) = self.sizes.get(&k.file) else { return };
+        self.data[*slot as usize] = if on { [0.0; 8] } else { p.card(&t, (place as usize - k.start) % 2 == 1) };
+        self.stale = true;
+    }
+    /// Портрет записи редактора: новый, на новом месте или никакого.
+    pub fn show(&mut self, rec: usize, tree: Option<(&str, Place)>) {
+        let card = tree.and_then(|(file, t)| Some(self.sizes.get(file)?.card(&t, rec % 2 == 1)));
+        if card.is_none() && !self.used.contains_key(&rec) {
+            return;
+        }
+        let next = self.used.len() as u32;
+        let slot = *self.used.entry(rec).or_insert(next);
+        // запас кончился: дерево видно только вблизи
+        if slot < SPARE {
+            self.data[(self.first + slot) as usize] = card.unwrap_or_default();
+            self.stale = true;
+        }
+    }
+}
+
+/// Карточки изменились: буфер едет на видеокарту целиком, это два мегабайта.
+fn retouch(mut commands: Commands, mut p: ResMut<Portraits>, mut meshes: ResMut<Assets<Mesh>>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
+    if !p.stale {
+        return;
+    }
+    p.stale = false;
+    if let Some(mut b) = buffers.get_mut(&p.cards) {
+        b.clear();
+        b.extend_from_slice(&p.data);
+    }
+    if p.blank.is_none() && !p.used.is_empty() {
+        let all = Aabb { center: Vec3::ZERO.into(), half_extents: Vec3::new(3000.0, 1500.0, 2400.0).into() };
+        let mesh = Mesh3d(meshes.add(blanks(SPARE, [-0.5, 0.5])));
+        p.blank = Some(commands.spawn((mesh, MeshMaterial3d(p.look.clone()), MeshTag::new(p.first), Transform::default(), all, NoAutoAabb, NoCpuCulling, NotShadowCaster)).id());
+    }
 }
 
 /// Квадратов в одном куске буфера: на видеокарту уходит только изменившийся кусок.
@@ -171,7 +248,7 @@ struct Meadow {
 
 fn meadow(mut commands: Commands, world: Res<Baked>, mut images: ResMut<Assets<Image>>) {
     let info = pictures(&world);
-    let lawn = Arc::new(Lawn::load(&world.assets).expect("нет world/cards.json"));
+    let lawn = Arc::new(Lawn::new(world.bans.clone()));
     let [picture, turns] = sheet(&world, &mut images, "grass", 8);
     let sizes = std::array::from_fn(|i| Vec4::new(info.grass[i].w, info.grass[i].h, 0.0, 0.0));
     let tall = info.grass.iter().map(|g| g.h).fold(0.0, f32::max) * 1.7;

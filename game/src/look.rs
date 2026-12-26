@@ -8,7 +8,7 @@ use bevy::{
     prelude::*,
     reflect::TypePath,
     render::{
-        render_resource::{AsBindGroup, Extent3d, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension},
+        render_resource::{AsBindGroup, CompareFunction, Extent3d, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension},
         storage::ShaderBuffer,
     },
     shader::ShaderRef,
@@ -31,6 +31,7 @@ impl Plugin for LookPlugin {
             MaterialPlugin::<CardLook>::default(),
             MaterialPlugin::<FxLook>::default(),
             MaterialPlugin::<WireLook>::default(),
+            MaterialPlugin::<MarkLook>::default(),
         ))
         .add_systems(PreStartup, prepare);
     }
@@ -612,6 +613,39 @@ impl Material for WireLook {
         false
     }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Spec {
+        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[], None)
+    }
+}
+
+/// Обводка в редакторе карты: видна сквозь всё.
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+pub struct MarkLook {
+    #[storage(0, read_only)]
+    pub world: Handle<ShaderBuffer>,
+}
+impl Material for MarkLook {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/mark.wesl".into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        "shaders/mark.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+    fn depth_bias(&self) -> f32 {
+        10.0 * ORDER
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Spec {
+        if let Some(z) = &mut d.depth_stencil {
+            (z.depth_compare, z.depth_write_enabled) = (Some(CompareFunction::Always), Some(false));
+        }
         shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[], None)
     }
 }

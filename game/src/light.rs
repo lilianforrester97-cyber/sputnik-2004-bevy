@@ -100,9 +100,8 @@ pub struct Lamps {
 
 /// Лампы на столбах и свет из окон.
 fn lamps(world: Res<crate::Baked>, mut l: ResMut<Lamps>) {
-    let about: serde_json::Value = std::fs::read(world.assets.join("world/world.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let n = |v: &serde_json::Value, k: &str, or: f64| v[k].as_f64().unwrap_or(or) as f32;
-    l.all = about["lamps"].as_array().into_iter().flatten().filter(|a| a["on"].as_bool().unwrap_or(true)).map(|a| [n(a, "x", 0.0), n(a, "y", 0.0), n(a, "z", 0.0), n(a, "k", 1.0)]).collect();
+    l.all = world.about["lamps"].as_array().into_iter().flatten().filter(|a| a["on"].as_bool().unwrap_or(true)).map(|a| [n(a, "x", 0.0), n(a, "y", 0.0), n(a, "z", 0.0), n(a, "k", 1.0)]).collect();
 }
 
 /// Светят только шесть ближайших ламп, список пересматривается раз в 0,3 с.
@@ -153,8 +152,8 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, mode: Res<Mode>, mut s: ResMut<Skies>) 
 fn tick(time: Res<Time>, mode: Res<Mode>, mut s: ResMut<Skies>, mut air: ResMut<Air>, eye: Single<&Transform, With<Eye>>) {
     let s = &mut *s;
     let dt = if s.still { 0.0 } else { time.delta_secs_f64().min(0.05) };
-    // в фоторежиме погода идёт, а время суток стоит
-    let day = if *mode == Mode::Photo { 0.0 } else { dt };
+    // в фоторежиме и редакторе погода идёт, а время суток стоит
+    let day = if matches!(*mode, Mode::Photo | Mode::Edit) { 0.0 } else { dt };
     let env = &mut s.sky.env;
     env.t += dt;
     let jump = s.skip.min(dt * 2.0);

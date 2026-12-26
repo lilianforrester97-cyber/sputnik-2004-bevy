@@ -81,6 +81,21 @@ pub struct Rig {
     pub fly_pitch: f64,
     /// Скорость полёта, м/с.
     pub speed: f64,
+    /// Редактор карты: мышь крутит камеру; клавиши заняты строкой поиска.
+    pub turn: bool,
+    pub deaf: bool,
+}
+
+/// Полёт и редактор карты делят одну камеру.
+fn air(m: Mode) -> bool {
+    matches!(m, Mode::Fly | Mode::Edit)
+}
+
+impl Rig {
+    /// Поставить летающую камеру в точку: перелёт к месту, запуск сразу в редакторе.
+    pub fn fly_to(&mut self, mode: Mode, p: V3, yaw: f64, pitch: f64) {
+        (self.was, self.p, self.v, self.fly_yaw, self.fly_pitch) = (mode, p, V3::ZERO, yaw, pitch);
+    }
 }
 
 impl Default for Rig {
@@ -91,7 +106,7 @@ impl Default for Rig {
             Some("side") => View::Side,
             _ => View::Chase,
         };
-        Rig { view, yaw: 0.0, pitch: 0.0, idle: 9.0, zoom: 1.0, cam_yaw: 0.0, rel: V3::ZERO, lift: 0.0, side: None, st: Steady { y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, b: V3::ZERO, q: Q::ONE, ready: false }, fov: 58.0, snap: true, sens: 1.0, was: Mode::Menu, lens: 58.0, menu: 0.0, rand: Rand::new("camera"), p: V3::ZERO, v: V3::ZERO, fly_yaw: 0.0, fly_pitch: 0.0, speed: 26.0 }
+        Rig { view, yaw: 0.0, pitch: 0.0, idle: 9.0, zoom: 1.0, cam_yaw: 0.0, rel: V3::ZERO, lift: 0.0, side: None, st: Steady { y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, b: V3::ZERO, q: Q::ONE, ready: false }, fov: 58.0, snap: true, sens: 1.0, was: Mode::Menu, lens: 58.0, menu: 0.0, rand: Rand::new("camera"), p: V3::ZERO, v: V3::ZERO, fly_yaw: 0.0, fly_pitch: 0.0, speed: 26.0, turn: false, deaf: false }
     }
 }
 
@@ -118,13 +133,19 @@ fn look(
     let d = motion.delta.as_dvec2();
     let drag = buttons.pressed(MouseButton::Left) || buttons.pressed(MouseButton::Right);
     if rig.was != *mode {
-        if matches!(*mode, Mode::Fly | Mode::Photo) {
+        if air(*mode) && air(rig.was) {
+            // из полёта в редактор и обратно камера не сходит с места
+        } else if matches!(*mode, Mode::Fly | Mode::Photo | Mode::Edit) {
             // полёт начинается от нынешней камеры
             let (yaw, pitch, _) = eye.rotation.to_euler(EulerRot::YXZ);
-            let up = if *mode == Mode::Fly { 1.5 } else { 0.0 };
+            let up = match *mode {
+                Mode::Fly => 1.5,
+                Mode::Edit => 5.0,
+                _ => 0.0,
+            };
             (rig.p, rig.v) = (v3(eye.translation.x as f64, eye.translation.y as f64 + up, eye.translation.z as f64), V3::ZERO);
             (rig.fly_yaw, rig.fly_pitch, rig.lens) = (yaw as f64, pitch as f64, rig.fov);
-        } else if matches!(rig.was, Mode::Fly | Mode::Photo | Mode::Menu) {
+        } else if matches!(rig.was, Mode::Fly | Mode::Photo | Mode::Menu | Mode::Edit) {
             rig.snap = true;
         }
         rig.was = *mode;
@@ -156,6 +177,11 @@ fn look(
                 rig.zoom = clamp(rig.zoom * (1.0 - wheel.delta.y.signum() as f64 * 0.08), 0.6, 2.2);
             }
         }
+        // в редакторе колесо делят скорость, кисть и панель: см. edit
+        Mode::Edit if rig.turn => {
+            rig.fly_yaw -= d.x * 0.0034;
+            rig.fly_pitch = clamp(rig.fly_pitch - d.y * 0.0034, -1.55, 1.45);
+        }
         Mode::Fly => {
             if drag {
                 rig.fly_yaw -= d.x * 0.0034;
@@ -174,7 +200,7 @@ fn look(
                 rig.lens = clamp(rig.lens - wheel.delta.y.signum() as f64 * 3.0, 12.0, 95.0);
             }
         }
-        Mode::Menu | Mode::Pause | Mode::Map => {}
+        Mode::Menu | Mode::Pause | Mode::Map | Mode::Edit => {}
     }
 }
 
@@ -299,13 +325,15 @@ fn zoom(lens: &mut Projection, deg: f64) {
 }
 
 fn fly(time: Res<Time>, mode: Res<Mode>, land: Res<Land>, keys: Res<ButtonInput<KeyCode>>, mut rig: ResMut<Rig>, mut eye: Single<(&mut Transform, &mut Projection), With<Eye>>) {
-    if *mode != Mode::Fly {
+    if !air(*mode) {
         return;
     }
     let rig = &mut *rig;
     let dt = time.delta_secs_f64();
     let q = Q::axis(V3::Y, rig.fly_yaw).times(Q::axis(V3::X, rig.fly_pitch));
-    let on = |a: KeyCode, b: KeyCode| f64::from(u8::from(keys.pressed(a) || keys.pressed(b)));
+    // Ctrl+S сохраняет карту, а не ведёт камеру назад
+    let deaf = *mode == Mode::Edit && (rig.deaf || keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]));
+    let on = |a: KeyCode, b: KeyCode| f64::from(u8::from(!deaf && (keys.pressed(a) || keys.pressed(b))));
     let ahead = on(KeyCode::KeyW, KeyCode::ArrowUp) - on(KeyCode::KeyS, KeyCode::ArrowDown);
     let right = on(KeyCode::KeyD, KeyCode::ArrowRight) - on(KeyCode::KeyA, KeyCode::ArrowLeft);
     let up = on(KeyCode::KeyE, KeyCode::KeyE) - on(KeyCode::KeyQ, KeyCode::KeyQ);

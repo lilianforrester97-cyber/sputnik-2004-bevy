@@ -83,6 +83,29 @@ impl Convoy {
     pub fn towed(&self) -> i32 {
         self.fleet.towed().map_or(-1, |t| t.opt as i32)
     }
+    /// Редактор карты: машина встаёт, переезжает или исчезает (`to` пусто). Возвращает её ключ.
+    pub fn arrange(&mut self, land: &mut Land, key: Option<u32>, (id, paint, opt): (&str, Option<u32>, Option<usize>), to: Option<[f64; 3]>) -> Option<u32> {
+        // номера рядом стоящих сдвинутся
+        (self.near, self.reach) = (None, None);
+        let i = key.and_then(|k| self.fleet.parked.iter().position(|o| o.key == k));
+        match (i, to) {
+            (Some(i), Some([x, z, yaw])) => {
+                self.fleet.shift(&land.map, &mut land.col, i, x, z, yaw);
+                self.shown.moved.extend(key);
+                key
+            }
+            (None, Some([x, z, yaw])) => {
+                self.shown.stale = true;
+                self.fleet.park(&land.map, &mut land.col, id, x, z, yaw, paint, opt).map(|o| o.key)
+            }
+            (Some(i), None) => {
+                self.shown.stale = true;
+                self.fleet.lift(&mut land.col, i);
+                None
+            }
+            (None, None) => None,
+        }
+    }
     /// Мойка моет и прицеп.
     pub fn wash(&mut self, pl: &mut Player, dust: bool, mud: bool) {
         let clean = |d: &mut [f64; 2]| *d = [if dust { 0.0 } else { d[0] }, if mud { 0.0 } else { d[1] }];
@@ -142,19 +165,21 @@ struct Shown {
     parked: HashMap<u32, (u32, Entity)>,
     /// Список стоящих изменился.
     stale: bool,
+    /// Кого переставил редактор карты.
+    moved: Vec<u32>,
 }
 
 /// Звери рождаются до машин, потом встают машины и прицепы.
 fn settle(mut commands: Commands, world: Res<Baked>, mut land: ResMut<Land>) {
     let start = std::time::Instant::now();
     let land = &mut *land;
-    let herds = Herds::load(&world.assets).expect("нет стад в world.json");
+    let herds = Herds::read(&world.about).expect("нет стад в world.json");
     commands.insert_resource(crate::fauna::Wild::new(herds, land));
     // для сверочных кадров трафик всегда один и тот же
     let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let dice = Rand::new(if option("--shot").is_some() { "shot".into() } else { format!("трафик {clock}") });
     let mut fleet = Fleet::new(land.cars.clone(), WANT, dice);
-    fleet.settle(&land.map, &mut land.col, &Stands::load(&world.assets).expect("нет машин в world.json"), &world.layout);
+    fleet.settle(&land.map, &mut land.col, &Stands::read(&world.about).expect("нет машин в world.json"), &world.layout);
     for l in &fleet.log {
         warn!("стоянка: {l}");
     }
@@ -380,6 +405,14 @@ pub fn show(
     /* стоящие */
     for o in &c.fleet.parked {
         car::blob(&mut lamps, &o.pass, o.at.p, o.at.q, eye.translation);
+    }
+    for key in std::mem::take(&mut c.shown.moved) {
+        if let (Some((slot, e)), Some(o)) = (c.shown.parked.get(&key), c.fleet.parked.iter().find(|o| o.key == key))
+            && let Ok(mut t) = places.get_mut(*e)
+        {
+            *t = at(o.at.p + o.at.q.rot(V3 { x: -o.pass.ox, y: 0.0, z: -o.pass.oz }), o.at.q);
+            garage.moved(*slot, o.at.up, o.at.p);
+        }
     }
     if std::mem::take(&mut c.shown.stale) {
         let parked = &c.fleet.parked;

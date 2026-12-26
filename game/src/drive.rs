@@ -138,8 +138,8 @@ impl Player {
 }
 
 /// Проверочный запуск: `--place дорога:метры` ставит машину, `--drive 6` проезжает столько секунд сама.
-pub fn setup(world: &Baked) -> std::io::Result<(Land, Player)> {
-    let land = Land { map: Arc::new(Map::load(&world.assets)?), col: Colliders::load(&world.assets)?, cars: Passport::load_all(&world.assets)? };
+pub fn setup(world: &Baked, map: Map) -> std::io::Result<(Land, Player)> {
+    let land = Land { map: Arc::new(map), col: Colliders::read(&world.about), cars: Passport::load_all(&world.assets)? };
     let mut player = Player::new(&land, "bmw-e34-touring");
     if let Some((road, s)) = option("--place").and_then(|v| Some((land.map.road_id(v.split(':').next()?)?, v.split(':').nth(1)?.parse::<f64>().ok()?))) {
         player.car.place(&land.map, road, s, land.map.roads[road].kind.lane, 1.0);

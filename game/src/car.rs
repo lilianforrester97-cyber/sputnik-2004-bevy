@@ -416,6 +416,11 @@ impl Garage {
         ];
     }
 
+    /// Стоящую машину переставили: плоскость грязи едет вместе с ней.
+    pub fn moved(&mut self, slot: u32, up: V3, ground: V3) {
+        self.rows[slot as usize][9] = [up.x as f32, up.y as f32, up.z as f32, up.dot(ground) as f32];
+    }
+
     /// far: докуда видно. У своей машины границы нет, она всегда перед камерой.
     fn draw(&self, commands: &mut Commands, to: Entity, slot: u32, look: &Pair, far: Option<[f32; 2]>) {
         for (i, piece) in look.iter().enumerate() {

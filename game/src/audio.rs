@@ -169,7 +169,7 @@ fn mood(m: Mode) -> sputnik_mixer::Mode {
         Mode::Menu => sputnik_mixer::Mode::Menu,
         Mode::Pause | Mode::Map => sputnik_mixer::Mode::Pause,
         Mode::Photo => sputnik_mixer::Mode::Photo,
-        Mode::Drive | Mode::Fly => sputnik_mixer::Mode::Drive,
+        Mode::Drive | Mode::Fly | Mode::Edit => sputnik_mixer::Mode::Drive,
     }
 }
 

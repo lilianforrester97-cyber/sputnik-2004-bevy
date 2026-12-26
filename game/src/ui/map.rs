@@ -34,10 +34,7 @@ pub struct Marks {
 }
 
 pub fn sights(mut commands: Commands, world: Res<Baked>, land: Res<Land>) {
-    let places = world::places(&world.assets, &land.map).unwrap_or_else(|e| {
-        error!("нет списка мест: {e}");
-        Vec::new()
-    });
+    let places = world::places_of(&world.about, &land.map);
     let mut woods = Woods::default();
     for k in world.layout.kinds.iter().filter(|k| k.cls == "tree") {
         world.layout.places(k).for_each(|p| woods.add(p.pos[0] as f64, p.pos[2] as f64));
@@ -56,6 +53,10 @@ pub struct Big {
 }
 
 impl Big {
+    /// Карту поправили: при следующем открытии она нарисуется заново.
+    pub fn forget(&mut self) {
+        (self.base, self.work) = (None, None);
+    }
     /// Место под щелчком: `at` доли окна.
     pub fn pick(&self, s: &Sights, at: Vec2) -> Option<[f64; 2]> {
         let c = self.base.as_ref()?;

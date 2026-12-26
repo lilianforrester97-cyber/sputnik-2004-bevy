@@ -33,14 +33,13 @@ pub struct Place {
 
 /// Места из `world/world.json`; дома без имени пропускаются, деревня добавляется сама.
 pub fn places(assets: &File, map: &Map) -> std::io::Result<Vec<Place>> {
-    #[derive(Deserialize)]
-    struct All {
-        places: Vec<serde_json::Value>,
-    }
-    let all: All = serde_json::from_slice(&std::fs::read(assets.join("world/world.json"))?)?;
-    let mut out: Vec<Place> = all.places.into_iter().filter_map(|p| serde_json::from_value(p).ok()).collect();
+    Ok(places_of(&serde_json::from_slice(&std::fs::read(assets.join("world/world.json"))?)?, map))
+}
+/// То же из уже прочитанного `world.json`.
+pub fn places_of(about: &serde_json::Value, map: &Map) -> Vec<Place> {
+    let mut out: Vec<Place> = about["places"].as_array().into_iter().flatten().filter_map(|p| Place::deserialize(p).ok()).collect();
     out.push(Place { name: "Деревня".into(), kind: "village".into(), x: map.village.x, z: map.village.z + 20.0 });
-    Ok(out)
+    out
 }
 
 /// Линия дороги на карте: ширина, цвет, штрих.

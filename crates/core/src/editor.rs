@@ -393,6 +393,10 @@ impl Desk {
 
     /* ---------- история ---------- */
 
+    /// Сейчас что-то тащат, крутят или новое висит на курсоре.
+    pub fn moving(&self) -> bool {
+        self.pre.is_some() || !self.ghost.is_empty() || self.stroke.is_some()
+    }
     /// Начало движения: всё до `end` станет одним шагом.
     pub fn begin(&mut self) {
         if self.ghost.is_empty() && self.pre.is_none() {

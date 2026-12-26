@@ -53,7 +53,7 @@ pub const COLORS: [(&str, &str, Option<u32>); 11] = [
     ("yellow", "Жёлтый", Some(0xd89c20)),
 ];
 type Keys = [(&'static str, &'static [(&'static str, &'static str)]); 3];
-/// Управление. Редактора (F2) и замера (F8) здесь пока нет.
+/// Управление. Замера (F8) здесь пока нет.
 const KEYS: Keys = [
     ("Езда", &[("W A S D", "газ, тормоз, руль"), ("Стрелки", "то же самое"), ("Пробел", "ручник"), ("Z  V", "передача ниже, выше"), ("R", "вернуться на дорогу")]),
     (
@@ -74,7 +74,7 @@ const KEYS: Keys = [
             ("Y", "гараж"),
         ],
     ),
-    ("Вокруг", &[("M", "карта"), ("C", "камера"), ("T", "время вперёд"), ("G", "другая погода"), ("P", "фоторежим"), ("I", "свободный полёт"), ("Esc", "пауза")]),
+    ("Вокруг", &[("M", "карта"), ("C", "камера"), ("T", "время вперёд"), ("G", "другая погода"), ("P", "фоторежим"), ("I", "свободный полёт"), ("F2, Tab", "редактор карты"), ("Esc", "пауза")]),
 ];
 
 const SIDE: &[(f32, f32)] = &[(0.0, 0.80), (0.36, 0.71), (0.55, 0.54), (0.84, 0.0)];
@@ -262,6 +262,7 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, land: Res<Land>) {
     s.go(n, "Поехали", Act::Start);
     s.button(n, "Гараж", Act::Open(Screen::Garage));
     s.button(n, "Свободный полёт", Act::Fly);
+    s.button(n, "Редактор карты", Act::Edit);
     s.button(n, "Настройки", Act::Open(Screen::Settings));
     s.button(n, "Управление", Act::Open(Screen::Controls));
     let f = s.foot(c);
@@ -278,6 +279,7 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, land: Res<Land>) {
         ("Карта", Act::Map),
         ("Фоторежим", Act::Photo),
         ("Свободный полёт", Act::Fly),
+        ("Редактор карты", Act::Edit),
         ("Настройки", Act::Open(Screen::Settings)),
         ("Управление", Act::Open(Screen::Controls)),
         ("Вернуться на дорогу", Act::ToRoad),
@@ -372,7 +374,7 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, land: Res<Land>) {
     let speed = s.node(root, at);
     s.c.spawn((Part::Flight, Caption { runs: vec![run("Свободный полёт")], px: 19.0, hud: false }, ImageNode::default(), s.paint(INK, 1.0, On::Image), ChildOf(speed)));
     let bar = s.node(root, Node { position_type: PositionType::Absolute, left: rem(22), right: rem(22), bottom: rem(18), flex_wrap: FlexWrap::Wrap, column_gap: rem(24), row_gap: rem(3), ..default() });
-    s.tips(bar, &[("W A S D", "лететь"), ("Мышь", "зажать и смотреть"), ("E Q", "выше, ниже"), ("Shift", "быстрее"), ("Колесо", "скорость"), ("T", "время"), ("Enter", "поставить машину сюда"), ("Esc", "выйти")], false);
+    s.tips(bar, &[("W A S D", "лететь"), ("Мышь", "зажать и смотреть"), ("E Q", "выше, ниже"), ("Shift", "быстрее"), ("Колесо", "скорость"), ("T", "время"), ("Enter", "поставить машину сюда"), ("Tab", "редактор"), ("Esc", "выйти")], false);
 
     // большая карта и полоса подсказок под ней
     s.page = Screen::Map;

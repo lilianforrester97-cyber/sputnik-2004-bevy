@@ -13,6 +13,7 @@ use crate::{
     camera::{Eye, Rig, View},
     car::Panel,
     drive::{Land, Player},
+    edit::{Editor, Wish},
     fleet::Convoy,
     light::Skies,
 };
@@ -44,6 +45,8 @@ pub enum Act {
     Map,
     Photo,
     Fly,
+    /// Редактор карты.
+    Edit,
     ToRoad,
     Restart,
     Shot,
@@ -200,6 +203,7 @@ pub struct Game<'w> {
     beep: MessageWriter<'w, Beep>,
     convoy: ResMut<'w, Convoy>,
     sound: ResMut<'w, Sound>,
+    editor: ResMut<'w, Editor>,
 }
 
 fn chosen(act: Act, s: &Values, sky: &Skies, rig: &Rig, pl: &Player, garage: &Garage, convoy: &Convoy) -> bool {
@@ -269,6 +273,10 @@ impl Game<'_> {
     fn moved(&mut self) {
         self.ui.dark = 1.0;
         self.drive();
+    }
+    /// Из полёта и редактора: туда, откуда взлетели.
+    fn land(&mut self) {
+        if self.ui.from == Mode::Menu { self.show(Screen::Menu, Mode::Menu) } else { self.drive() }
     }
     /// Поставить машину на ближайшую дорогу, на 16 м раньше места.
     fn goto(&mut self, x: f64, z: f64) {
@@ -361,6 +369,13 @@ impl Game<'_> {
             Act::Fly => {
                 self.ui.from = if *self.mode == Mode::Menu { Mode::Menu } else { Mode::Drive };
                 self.show(Screen::Fly, Mode::Fly);
+            }
+            Act::Edit => {
+                // из полёта возвращаются туда же, откуда взлетели
+                if *self.mode != Mode::Fly {
+                    self.ui.from = if *self.mode == Mode::Menu { Mode::Menu } else { Mode::Drive };
+                }
+                self.show(Screen::Edit, Mode::Edit);
             }
             Act::ToRoad => {
                 self.player.to_road(&self.land.map);
@@ -554,8 +569,20 @@ pub fn control(mut commands: Commands, mut g: Game, mut hands: Hands, time: Res<
             if hit(KeyCode::Enter) {
                 let at = eye.translation;
                 g.goto(at.x as f64, at.z as f64);
+            } else if hit(KeyCode::Tab) || hit(KeyCode::F2) {
+                g.run(Act::Edit);
             } else if hit(KeyCode::KeyI) || hit(KeyCode::Escape) || button(GamepadButton::East) {
-                if g.ui.from == Mode::Menu { g.show(Screen::Menu, Mode::Menu) } else { g.drive() }
+                g.land();
+            }
+        }
+        Screen::Edit => {
+            hold.held = true;
+            // клавиши и мышь разбирает edit, сюда приходит только уход с экрана
+            match g.editor.wish.take() {
+                Some(Wish::Fly) => g.show(Screen::Fly, Mode::Fly),
+                Some(Wish::Leave) => g.land(),
+                Some(Wish::Drive(x, z)) => g.goto(x, z),
+                None => {}
             }
         }
         _ => {
@@ -566,7 +593,7 @@ pub fn control(mut commands: Commands, mut g: Game, mut hands: Hands, time: Res<
         }
     }
     // мышь только на том экране, с которого начался кадр
-    if g.ui.screen == screen && !matches!(screen, Screen::Drive | Screen::Map | Screen::Fly) {
+    if g.ui.screen == screen && !matches!(screen, Screen::Drive | Screen::Map | Screen::Fly | Screen::Edit) {
         shot |= pointer(&mut g, &hands, &items);
     }
     if shot && screen == Screen::Photo {
@@ -633,6 +660,8 @@ fn driving(g: &mut Game, hit: &impl Fn(KeyCode) -> bool, button: &impl Fn(Gamepa
         g.run(Act::Photo);
     } else if hit(KeyCode::KeyI) {
         g.run(Act::Fly);
+    } else if hit(KeyCode::Tab) || hit(KeyCode::F2) {
+        g.run(Act::Edit);
     } else if hit(KeyCode::KeyY) {
         g.beep.write(Beep::Open);
         g.open(Screen::Garage);
@@ -870,7 +899,7 @@ pub fn dress(
             a.image = image.clone();
         }
     }
-    if matches!(screen, Screen::Drive | Screen::Map | Screen::Photo | Screen::Fly) {
+    if matches!(screen, Screen::Drive | Screen::Map | Screen::Photo | Screen::Fly | Screen::Edit) {
         *sun_was = None;
         return;
     }

@@ -8,6 +8,7 @@ mod car;
 mod cards;
 mod dome;
 mod drive;
+mod edit;
 mod far;
 mod fx;
 mod glb;
@@ -36,6 +37,9 @@ use bevy::{
 };
 use sputnik_core::{
     data::Layout,
+    lawn::Bans,
+    map::Map,
+    models::Models,
     road::{OnRoad, Road},
 };
 use std::path::PathBuf;
@@ -57,6 +61,8 @@ pub enum Mode {
     Photo,
     /// Свободный полёт.
     Fly,
+    /// Редактор карты: полёт с панелью, машины, звери и время суток стоят.
+    Edit,
 }
 
 #[derive(Resource)]
@@ -65,6 +71,11 @@ pub struct Baked {
     pub layout: Layout,
     pub start: OnRoad,
     pub radius: f32,
+    /// `world.json` с наложенными правками карты: препятствия, лампы, дым, места, машины, стада.
+    pub about: serde_json::Value,
+    /// Где не растёт трава.
+    pub bans: Bans,
+    pub models: Models,
 }
 
 /// Значение ключа командной строки: `--radius 900`.
@@ -94,8 +105,14 @@ fn main() {
     let size = option("--size").and_then(|v| { let (w, h) = v.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?)) }).unwrap_or((1280u32, 720u32));
     // без ограничения частотой монитора видно настоящую скорость
     let present_mode = if std::env::args().any(|a| a == "--novsync") { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync };
-    let baked = Baked { assets: assets.clone(), layout, start, radius };
-    let (land, player) = match drive::setup(&baked) {
+    // правки карты ложатся раньше всех, кто её читает
+    let laid = Map::load(&assets).and_then(|map| Ok((edit::lay(&assets, layout, &map)?, map)));
+    let laid = laid.and_then(|((world, models, editor), map)| {
+        let baked = Baked { assets: assets.clone(), layout: world.layout, start, radius, about: world.about, bans: world.bans, models };
+        let (land, player) = drive::setup(&baked, map)?;
+        Ok((baked, editor, land, player))
+    });
+    let (baked, editor, land, player) = match laid {
         Ok(v) => v,
         Err(e) => {
             eprintln!("Карта в {} не открылась: {e}\nНажмите Enter.", assets.display());
@@ -112,9 +129,10 @@ fn main() {
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
     .add_plugins((props::PropsPlugin, cards::CardsPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin, ui::UiPlugin))
     .insert_resource(ClearColor(Color::BLACK))
-    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin, link::LinkPlugin, probe::ProbePlugin))
+    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin, link::LinkPlugin, probe::ProbePlugin, edit::EditPlugin))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)
+    .insert_resource(editor)
     .insert_resource(land)
     .insert_resource(player)
     .init_resource::<Mode>()

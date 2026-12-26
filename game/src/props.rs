@@ -11,12 +11,13 @@ use bevy::{
         primitives::Aabb,
         visibility::{NoAutoAabb, NoCpuCulling, VisibilityRange},
     },
+    ecs::system::SystemParam,
     light::NotShadowCaster,
     mesh::{MeshTag, MeshVertexAttribute},
     prelude::*,
 };
 use serde::Deserialize;
-use sputnik_core::{data::Place, save::Trees};
+use sputnik_core::{data::Place, edits::lods as lods_of, save::Trees};
 use std::{collections::HashMap, path::Path};
 
 pub struct PropsPlugin;
@@ -235,12 +236,123 @@ fn ranges(cls: &str, lod: [f32; 3], lods: usize, trees: [usize; 2], portraits: b
     }
 }
 
-fn transform(p: &Place) -> Transform {
+pub fn transform(p: &Place) -> Transform {
     Transform { translation: p.pos.into(), rotation: Quat::from_rotation_y(p.yaw) * Quat::from_rotation_z(p.pitch), scale: p.scale.into() }
 }
 
 /// Часть готовой модели: картинка на вывеске, если есть, сетка и её коробка.
 type Part<M> = (Option<String>, M, Aabb);
+
+/// Номер предмета в расстановке: по нему редактор находит сущности.
+#[derive(Component, Clone, Copy)]
+pub struct Spot(pub u32);
+
+/// Все ступени модели. forms: какие ступени дерева сейчас нужны.
+fn read(world: &Baked, file: &str, steps_of: &[Vec<String>], forms: Option<[usize; 2]>) -> Vec<Vec<Part<Mesh>>> {
+    let file = open(&world.assets.join("models").join(file));
+    let lods = file.meshes().iter().zip(steps_of).enumerate().map(|(i, (m, parts))| {
+        // лишняя ступень дерева не читается; у сухих сосен и лиственниц с лентами ступень одна
+        if steps_of.len() > 1 && forms.is_some_and(|f| !f.contains(&i)) {
+            return Vec::new();
+        }
+        let parts = m.primitives.iter().zip(parts).filter_map(|(q, part)| {
+            let face = part.strip_prefix("pic:").map(String::from);
+            if face.is_some() {
+                let bounds = glb::bounds(&file.floats::<3>(q, "POSITION")?, 0.5);
+                return Some((face, file.mesh(q, &[POS, ("TEXCOORD_0", Mesh::ATTRIBUTE_UV_0)])?, bounds));
+            }
+            piece(&file, q).map(|(m, b)| (None, m, b))
+        });
+        parts.collect()
+    });
+    lods.collect()
+}
+
+/// Картинка вывески или знака: своя у каждого файла модели.
+fn title(file: &str, face: &str) -> String {
+    format!("{}-{face}", file.trim_end_matches(".glb"))
+}
+fn plate(world: &Baked, name: &str) -> Image {
+    load(&world.assets.join(format!("textures/signs/{name}.png")), true, false, 8)
+}
+fn sign(looks: &Looks, picture: Handle<Image>) -> SignLook {
+    SignLook { world: looks.world.clone(), picture, tint: Vec4::new(0.8, 0.86, 0.95, 0.0) }
+}
+
+/// Готовые сетки и вывески по файлам моделей. Деревья лежат в `Grove`.
+#[derive(Resource, Default)]
+struct Stock {
+    parts: HashMap<String, Vec<Vec<String>>>,
+    ready: HashMap<String, Vec<Vec<Part<Handle<Mesh>>>>>,
+    faces: HashMap<String, Handle<SignLook>>,
+}
+
+/// Ставит предметы на ходу: ими занят редактор карты.
+#[derive(SystemParam)]
+pub struct Planter<'w, 's> {
+    pub commands: Commands<'w, 's>,
+    pub world: Res<'w, Baked>,
+    pub looks: Res<'w, Looks>,
+    settings: Res<'w, Settings>,
+    stock: ResMut<'w, Stock>,
+    grove: ResMut<'w, Grove>,
+    pub meshes: ResMut<'w, Assets<Mesh>>,
+    images: ResMut<'w, Assets<Image>>,
+    signs: ResMut<'w, Assets<SignLook>>,
+}
+
+impl Planter<'_, '_> {
+    /// Одна модель со всеми ступенями дальности.
+    pub fn plant(&mut self, file: &str, cls: &str, p: &Place) -> Vec<Entity> {
+        let tree = cls == "tree";
+        let forms = steps(self.settings.trees);
+        let Some(parts) = self.stock.parts.get(file) else { return Vec::new() };
+        let mut kind = 0;
+        let lods: Vec<Vec<Part<Handle<Mesh>>>> = if tree {
+            kind = self.grove.kinds.iter().position(|k| k.0 == file).unwrap_or(self.grove.kinds.len());
+            if kind == self.grove.kinds.len() {
+                self.grove.kinds.push((file.into(), [None, None, None]));
+            }
+            if self.grove.kinds[kind].1.iter().all(Option::is_none) {
+                let mut l = read(&self.world, file, parts, Some(forms)).into_iter().map(|l| l.into_iter().next().map(|(_, m, b)| (self.meshes.add(m), b)));
+                self.grove.kinds[kind].1 = std::array::from_fn(|_| l.next().flatten());
+            }
+            self.grove.kinds[kind].1.iter().map(|l| l.iter().map(|(m, b)| (None, m.clone(), *b)).collect()).collect()
+        } else {
+            if !self.stock.ready.contains_key(file) {
+                let all = read(&self.world, file, parts, None);
+                let all = all.into_iter().map(|l| l.into_iter().map(|(f, m, b)| (f, self.meshes.add(m), b)).collect()).collect();
+                self.stock.ready.insert(file.into(), all);
+            }
+            self.stock.ready[file].clone()
+        };
+        let count = lods.iter().rposition(|l| !l.is_empty()).map_or(0, |i| i + 1);
+        let mut out = Vec::new();
+        for (lod, form, from, to, shade) in ranges(cls, lods_of(cls), if tree { count } else { lods.len() }, forms, true) {
+            // картинка видна до границы ступени 1 и тени не бросает
+            for (face, mesh, aabb) in lods.get(lod).into_iter().flatten().filter(|p| p.0.is_none() || lod < 2) {
+                let mut e = self.commands.spawn((Mesh3d(mesh.clone()), transform(p), tag(p.tint), VisibilityRange::abrupt(from, to), *aabb, NoAutoAabb, NoCpuCulling));
+                match face {
+                    Some(f) => {
+                        let name = title(file, f);
+                        let look = self.stock.faces.entry(name.clone()).or_insert_with(|| self.signs.add(sign(&self.looks, self.images.add(plate(&self.world, &name)))));
+                        e.insert((MeshMaterial3d(look.clone()), NotShadowCaster));
+                    }
+                    None => {
+                        e.insert(MeshMaterial3d(self.looks.props[form as usize].clone()));
+                        if tree {
+                            e.insert(Tree { kind: kind as u16, far: matches!(form, Form::Far | Form::FarSolid) });
+                        } else if !shade {
+                            e.insert(NotShadowCaster);
+                        }
+                    }
+                }
+                out.push(e.id());
+            }
+        }
+        out
+    }
+}
 
 fn props(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, settings: Res<Settings>, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut signs: ResMut<Assets<SignLook>>) {
     let start = std::time::Instant::now();
@@ -252,37 +364,19 @@ fn props(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, settings:
         .kinds
         .iter()
         .filter_map(|k| {
-            let near: Vec<Place> = world.layout.places(k).filter(|p| Vec3::from_array(p.pos).distance(centre) < world.radius).collect();
+            let near: Vec<(u32, Place)> = (k.start as u32..).zip(world.layout.places(k)).filter(|(_, p)| Vec3::from_array(p.pos).distance(centre) < world.radius).collect();
             (!near.is_empty()).then(|| (k, near, models[k.file.as_str()]))
         })
         .collect();
     let forms = steps(settings.trees);
-    let ready: Vec<Vec<Vec<Part<Mesh>>>> = parallel(&jobs, |(k, _, model)| {
-        let file = open(&world.assets.join("models").join(&k.file));
-        let lods = file.meshes().iter().zip(&model.parts).enumerate().map(|(i, (m, parts))| {
-            // лишняя ступень дерева не читается
-            if k.cls == "tree" && !forms.contains(&i) {
-                return Vec::new();
-            }
-            let parts = m.primitives.iter().zip(parts).filter_map(|(q, part)| {
-                let face = part.strip_prefix("pic:").map(String::from);
-                if face.is_some() {
-                    let bounds = glb::bounds(&file.floats::<3>(q, "POSITION")?, 0.5);
-                    return Some((face, file.mesh(q, &[POS, ("TEXCOORD_0", Mesh::ATTRIBUTE_UV_0)])?, bounds));
-                }
-                piece(&file, q).map(|(m, b)| (None, m, b))
-            });
-            parts.collect()
-        });
-        lods.collect()
-    });
+    let ready: Vec<Vec<Vec<Part<Mesh>>>> = parallel(&jobs, |(k, _, model)| read(&world, &k.file, &model.parts, (k.cls == "tree").then_some(forms)));
     // лица знаков и вывесок: своя картинка у каждого
-    let title = |file: &str, face: &str| format!("{}-{face}", file.trim_end_matches(".glb"));
     let mut wanted: Vec<String> = jobs.iter().flat_map(|(k, _, m)| m.parts.iter().flatten().filter_map(|p| p.strip_prefix("pic:")).map(|f| title(&k.file, f))).collect();
     wanted.sort();
     wanted.dedup();
-    let loaded = parallel(&wanted, |n| load(&world.assets.join(format!("textures/signs/{n}.png")), true, false, 8));
-    let faces: HashMap<String, Handle<SignLook>> = wanted.into_iter().zip(loaded).map(|(n, i)| (n, signs.add(SignLook { world: looks.world.clone(), picture: images.add(i), tint: Vec4::new(0.8, 0.86, 0.95, 0.0) }))).collect();
+    let loaded = parallel(&wanted, |n| plate(&world, n));
+    let faces: HashMap<String, Handle<SignLook>> = wanted.into_iter().zip(loaded).map(|(n, i)| (n, signs.add(sign(&looks, images.add(i))))).collect();
+    let mut stock = Stock::default();
 
     let (mut placed, mut entities) = (0, 0);
     let mut grove = Grove { now: settings.trees, kinds: Vec::new() };
@@ -296,7 +390,7 @@ fn props(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, settings:
         }
         for (lod, form, from, to, shade) in ranges(&kind.cls, kind.lod, handles.len(), forms, true) {
             for (face, mesh, aabb) in handles.get(lod).into_iter().flatten() {
-                let base = |p: &Place| (Mesh3d(mesh.clone()), transform(p), tag(p.tint), VisibilityRange::abrupt(from, to), *aabb, NoAutoAabb, NoCpuCulling);
+                let base = |(i, p): &(u32, Place)| (Mesh3d(mesh.clone()), transform(p), tag(p.tint), VisibilityRange::abrupt(from, to), *aabb, NoAutoAabb, NoCpuCulling, Spot(*i));
                 if let Some(f) = face {
                     // картинка видна до границы ступени 1 и тени не бросает
                     if lod < 2 {
@@ -320,5 +414,8 @@ fn props(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, settings:
         }
     }
     commands.insert_resource(grove);
+    stock.faces = faces;
+    stock.parts = index.iter().map(|m| (m.file.clone(), m.parts.clone())).collect();
+    commands.insert_resource(stock);
     info!("предметов в радиусе {} м: {placed}, сущностей {entities}, моделей {}, за {:.1} с", world.radius, jobs.len(), start.elapsed().as_secs_f32());
 }
