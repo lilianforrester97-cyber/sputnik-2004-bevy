@@ -8,6 +8,9 @@ pub struct Kind {
     pub file: String,
     pub id: String,
     pub seed: u32,
+    /// Чем отличается от обычного вида этой модели.
+    #[serde(default)]
+    pub over: serde_json::Value,
     /// tree, bush, rock, big, prop, small.
     pub cls: String,
     /// Метры, до которых рисуются ступени 0, 1 и 2. У деревьев другие правила, см. spec-render-world.
@@ -23,7 +26,7 @@ struct Head {
 }
 
 /// Матрица предмета: `T(pos) * RotY(yaw) * RotZ(pitch) * S(scale)`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     pub pos: [f32; 3],
     pub yaw: f32,
@@ -57,12 +60,25 @@ impl Layout {
         self.raw.is_empty()
     }
     pub fn places(&self, k: &Kind) -> impl Iterator<Item = Place> + '_ {
-        self.raw[k.start * Self::FIELDS..(k.start + k.count) * Self::FIELDS].chunks_exact(Self::FIELDS).map(|f| Place {
-            pos: [f[0], f[1], f[2]],
-            yaw: f[3],
-            scale: [f[4], f[5], f[6]],
-            pitch: f[7],
-            tint: f[8],
-        })
+        (k.start..k.start + k.count).map(|i| self.place(i))
+    }
+    /// Предмет по его номеру.
+    pub fn place(&self, i: usize) -> Place {
+        let f = &self.raw[i * Self::FIELDS..(i + 1) * Self::FIELDS];
+        Place { pos: [f[0], f[1], f[2]], yaw: f[3], scale: [f[4], f[5], f[6]], pitch: f[7], tint: f[8] }
+    }
+    /// Вид предмета по его номеру.
+    pub fn kind(&self, i: usize) -> &Kind {
+        &self.kinds[self.kinds.partition_point(|k| k.start + k.count <= i)]
+    }
+    /// Расстановка из готовых списков: `start` и `count` считаются здесь.
+    pub fn pack(list: Vec<(Kind, Vec<Place>)>) -> Layout {
+        let (mut kinds, mut raw) = (Vec::new(), Vec::new());
+        for (mut k, places) in list {
+            (k.start, k.count) = (raw.len() / Self::FIELDS, places.len());
+            raw.extend(places.iter().flat_map(|p| [p.pos[0], p.pos[1], p.pos[2], p.yaw, p.scale[0], p.scale[1], p.scale[2], p.pitch, p.tint]));
+            kinds.push(k);
+        }
+        Layout { kinds, raw }
     }
 }

@@ -6,7 +6,7 @@ use crate::{
     vec::{Quat, V3, v3},
     vehicle::Colliders,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{f64::consts::FRAC_PI_2, fs, io, path::Path};
 
 /// Вид зверя. Скорость под нарисованный шаг, м/с.
@@ -55,7 +55,7 @@ pub const FRAMES: [usize; 3] = [18, 10, 1];
 pub const NEAR: [f64; 3] = [42.0, 130.0, 700.0];
 
 /// 1: загон, не гуляют и не пугаются. 2: вольер, гуляют.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 pub struct Herd {
     pub id: String,
     pub n: usize,
@@ -79,12 +79,15 @@ pub struct Herds {
 }
 impl Herds {
     pub fn load(assets: &Path) -> io::Result<Herds> {
+        Herds::read(&serde_json::from_slice(&fs::read(assets.join("world/world.json"))?)?)
+    }
+    /// Из уже прочитанного `world.json`.
+    pub fn read(about: &serde_json::Value) -> io::Result<Herds> {
         #[derive(Deserialize)]
         struct File {
             fauna: Herds,
         }
-        let f: File = serde_json::from_slice(&fs::read(assets.join("world/world.json"))?)?;
-        Ok(f.fauna)
+        Ok(File::deserialize(about)?.fauna)
     }
 }
 

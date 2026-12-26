@@ -10,7 +10,7 @@ use crate::{
     vec::{Quat, V3, v3},
     vehicle::{Car, Colliders, Passport, Solid, Weather, touch},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, f64::consts::PI, fs, io, path::Path, sync::Arc};
 
 /// Порядок машин в `models.json`: от него зависит, что вынется из мешка трафика.
@@ -39,7 +39,7 @@ pub fn stage(p: &Passport, rank: f64, wet: f64, r: &mut Rand) -> [f64; 2] {
 }
 
 /// Запись о стоящей машине из `world.json`.
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 pub struct Stand {
     pub id: String,
     pub x: f64,
@@ -74,7 +74,11 @@ pub struct Stands {
 }
 impl Stands {
     pub fn load(assets: &Path) -> io::Result<Stands> {
-        Ok(serde_json::from_slice(&fs::read(assets.join("world/world.json"))?)?)
+        Stands::read(&serde_json::from_slice(&fs::read(assets.join("world/world.json"))?)?)
+    }
+    /// Из уже прочитанного `world.json`.
+    pub fn read(about: &serde_json::Value) -> io::Result<Stands> {
+        Ok(Stands::deserialize(about)?)
     }
 }
 

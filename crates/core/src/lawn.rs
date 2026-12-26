@@ -27,12 +27,13 @@ pub struct Plant {
     pub tint: f64,
 }
 
-#[derive(Deserialize)]
-struct Bans {
+/// Где трава не растёт.
+#[derive(Deserialize, Clone, Default, Debug)]
+pub struct Bans {
     /// x, z, радиус
-    keep: Vec<[f64; 3]>,
+    pub keep: Vec<[f64; 3]>,
     /// x, z, cos, sin, половина длины, половина ширины
-    floors: Vec<Vec<f64>>,
+    pub floors: Vec<Vec<f64>>,
 }
 
 pub struct Lawn {
@@ -52,6 +53,9 @@ struct Soil {
 impl Lawn {
     pub fn load(assets: &Path) -> io::Result<Lawn> {
         let bans: Bans = serde_json::from_slice(&fs::read(assets.join("world/cards.json"))?)?;
+        Ok(Lawn::new(bans))
+    }
+    pub fn new(bans: Bans) -> Lawn {
         let mut keep: HashMap<(i64, i64), Vec<[f64; 3]>> = HashMap::new();
         for k in bans.keep {
             let (c, d) = ((k[0] / 24.0).floor() as i64, (k[1] / 24.0).floor() as i64);
@@ -59,7 +63,7 @@ impl Lawn {
                 keep.entry((c + a, d + b)).or_default().push(k);
             }
         }
-        Ok(Lawn { keep, floors: bans.floors, density: 1.5 })
+        Lawn { keep, floors: bans.floors, density: 1.5 }
     }
 
     /// Можно ли расти в точке и какая там высота.

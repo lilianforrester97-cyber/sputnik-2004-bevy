@@ -205,14 +205,12 @@ pub struct Colliders {
 
 impl Colliders {
     pub fn load(assets: &Path) -> io::Result<Colliders> {
-        #[derive(Deserialize)]
-        struct File {
-            circles: Vec<serde_json::Value>,
-            segs: Vec<serde_json::Value>,
-        }
-        let f: File = serde_json::from_slice(&fs::read(assets.join("world/world.json"))?)?;
+        Ok(Colliders::read(&serde_json::from_slice(&fs::read(assets.join("world/world.json"))?)?))
+    }
+    /// Из уже прочитанного `world.json`: сначала круги, потом отрезки, номера идут подряд.
+    pub fn read(about: &serde_json::Value) -> Colliders {
         let mut c = Colliders::default();
-        for v in f.circles.iter().chain(&f.segs) {
+        for v in ["circles", "segs"].iter().filter_map(|k| about.get(k)?.as_array()).flatten() {
             let p = |k: &str| v.get(k).and_then(|q| q.as_array()).map(|q| [q[0].as_f64().unwrap_or(0.0), q[1].as_f64().unwrap_or(0.0)]);
             let n = |k: &str| v.get(k).and_then(|q| q.as_f64());
             let truthy = v.get("rail").is_some_and(|q| !matches!(q, serde_json::Value::Null | serde_json::Value::Bool(false)));
@@ -221,7 +219,7 @@ impl Colliders {
                 _ => c.add(Solid::Post { x: n("x").unwrap(), z: n("z").unwrap(), r: n("r").unwrap(), y: n("y") }),
             };
         }
-        Ok(c)
+        c
     }
     fn key(x: f64, z: f64) -> i64 {
         (x / 12.0).floor() as i64 * 4096 + (z / 12.0).floor() as i64
@@ -261,12 +259,19 @@ impl Colliders {
         id
     }
     pub fn cut(&mut self, id: u32) {
-        if let Some(o) = self.all[id as usize].take() {
+        self.set(id, None);
+    }
+    /// Переставить или убрать, номер остаётся прежним.
+    pub fn set(&mut self, id: u32, new: Option<Solid>) {
+        if let Some(o) = std::mem::replace(&mut self.all[id as usize], new) {
             for k in Self::keys(&o) {
                 if let Some(c) = self.cells.get_mut(&k) {
                     c.retain(|q| *q != id);
                 }
             }
+        }
+        for k in new.iter().flat_map(Self::keys) {
+            self.cells.entry(k).or_default().push(id);
         }
     }
     pub fn at(&self, x: f64, z: f64) -> impl Iterator<Item = Solid> + '_ {
