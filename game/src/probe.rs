@@ -9,7 +9,7 @@ use crate::{
 use bevy::{
     diagnostic::DiagnosticsStore,
     prelude::*,
-    render::{occlusion_culling::OcclusionCulling, renderer::RenderAdapterInfo},
+    render::{occlusion_culling::OcclusionCulling, renderer::{RenderAdapterInfo, RenderDevice}},
 };
 use sputnik_core::{
     save::Trees,
@@ -86,7 +86,7 @@ fn run(
     mode: Res<Mode>,
     land: Res<Land>,
     store: Res<DiagnosticsStore>,
-    (card, main, windows): (Option<Res<RenderAdapterInfo>>, Res<Main>, Query<&Window>),
+    (card, device, main, windows): (Option<Res<RenderAdapterInfo>>, Option<Res<RenderDevice>>, Res<Main>, Query<&Window>),
     (mut p, mut pl, mut skies, mut rig): (ResMut<Probe>, ResMut<Player>, ResMut<Skies>, ResMut<Rig>),
     (mut settings, mut detail): (ResMut<Settings>, ResMut<Detail>),
     mut suns: Query<&mut DirectionalLight>,
@@ -135,6 +135,9 @@ fn run(
             }
             if t > REST + LONG {
                 report(p, STEPS[i].0);
+                if let Some(mb) = device.as_deref().and_then(memory) {
+                    let _ = writeln!(p.text, "  видеопамять, МБ: {mb}");
+                }
                 go = Some(i + 1);
             }
         }
@@ -194,6 +197,11 @@ fn run(
             exit.write(AppExit::Success);
         }
     }
+}
+
+/// Сколько видеопамяти занято, МБ. Знают это только Vulkan и DirectX 12.
+pub fn memory(d: &RenderDevice) -> Option<u64> {
+    d.wgpu_device().generate_allocator_report().map(|r| r.total_allocated_bytes >> 20)
 }
 
 /// Строки одного места.

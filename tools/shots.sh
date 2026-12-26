@@ -19,7 +19,7 @@ while read -r name args; do
   timeout 420 /usr/bin/time -f 'память %M КБ' target/play/sputnik --size 960x540 --shot "shots/$name.png" $args > "shots/$name.log" 2>&1 < /dev/null
   code=$?
   echo "== $name: код $code, $(( $(date +%s) - start )) с, ошибок $(grep -c ERROR "shots/$name.log")"
-  grep -aE 'ERROR|panicked|мир загружен|предметов в радиусе|память' "shots/$name.log" | cut -c1-500 | sort -u | head -n 12
+  grep -aE 'ERROR|panicked|мир загружен|предметов в радиусе|память|видеопамять' "shots/$name.log" | cut -c1-500 | sort -u | head -n 12
   [ -s "shots/$name.png" ] || fail=1
 done < tools/shots.txt
 exit $fail

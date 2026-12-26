@@ -168,7 +168,7 @@ struct Shot {
 }
 
 /// Снимок после того, как соберутся шейдеры и уедут на видеокарту сетки.
-fn shoot(mut shot: ResMut<Shot>, mut commands: Commands, pipelines: Res<post::Waiting>, time: Res<Time<Real>>) {
+fn shoot(mut shot: ResMut<Shot>, mut commands: Commands, pipelines: Res<post::Waiting>, device: Option<Res<bevy::render::renderer::RenderDevice>>, time: Res<Time<Real>>) {
     shot.frames += 1;
     let left = pipelines.left();
     if shot.frames % 10 == 1 {
@@ -178,6 +178,9 @@ fn shoot(mut shot: ResMut<Shot>, mut commands: Commands, pipelines: Res<post::Wa
     if !shot.taken && shot.frames >= 8 && (left == 0 || time.elapsed_secs() > 120.0) {
         shot.taken = true;
         info!("снимок на кадре {}, {:.0} с", shot.frames, time.elapsed_secs());
+        if let Some(mb) = device.as_deref().and_then(probe::memory) {
+            info!("видеопамять {mb} МБ");
+        }
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(shot.path.clone())).observe(|_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
             exit.write(AppExit::Success);
         });
