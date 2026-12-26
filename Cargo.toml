@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "game"]
+members = ["crates/core", "crates/draw", "game"]
 
 [workspace.package]
 # Bevy 0.20.1 требует Rust 1.97.1 или новее
@@ -14,6 +14,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 cpal = "0.18"
 sputnik_core = { path = "crates/core" }
+sputnik_draw = { path = "crates/draw" }
 
 # Свой код собираем быстро, но не совсем без оптимизации; библиотеки один раз и полностью.
 [profile.dev]

@@ -5,6 +5,7 @@ pub mod land;
 pub mod lawn;
 pub mod map;
 pub mod road;
+pub mod save;
 pub mod sky;
 pub mod vec;
 pub mod vehicle;

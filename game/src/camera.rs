@@ -17,7 +17,7 @@ use std::f64::consts::{PI, TAU};
 pub struct CameraPlugin;
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Rig>().add_systems(Update, (look, ride, fly).chain().in_set(Shoot).after(Blend));
+        app.init_resource::<Rig>().add_systems(Update, (look, ride, fly, menu, photo).chain().in_set(Shoot).after(Blend));
     }
 }
 
@@ -63,14 +63,24 @@ pub struct Rig {
     side: Option<V3>,
     st: Steady,
     fov: f64,
-    snap: bool,
+    /// На следующем кадре камера прыгает на место, без плавности.
+    pub snap: bool,
+    /// Чувствительность мыши из настроек.
+    pub sens: f64,
+    /// Режим прошлого кадра.
+    was: Mode,
+    /// Угол обзора фоторежима.
+    lens: f64,
+    /// Секунд в меню.
+    menu: f64,
     rand: Rand,
     /// Свободный полёт: место, скорость, взгляд.
     pub p: V3,
     v: V3,
     pub fly_yaw: f64,
     pub fly_pitch: f64,
-    speed: f64,
+    /// Скорость полёта, м/с.
+    pub speed: f64,
 }
 
 impl Default for Rig {
@@ -81,7 +91,7 @@ impl Default for Rig {
             Some("side") => View::Side,
             _ => View::Chase,
         };
-        Rig { view, yaw: 0.0, pitch: 0.0, idle: 9.0, zoom: 1.0, cam_yaw: 0.0, rel: V3::ZERO, lift: 0.0, side: None, st: Steady { y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, b: V3::ZERO, q: Q::ONE, ready: false }, fov: 58.0, snap: true, rand: Rand::new("camera"), p: V3::ZERO, v: V3::ZERO, fly_yaw: 0.0, fly_pitch: 0.0, speed: 26.0 }
+        Rig { view, yaw: 0.0, pitch: 0.0, idle: 9.0, zoom: 1.0, cam_yaw: 0.0, rel: V3::ZERO, lift: 0.0, side: None, st: Steady { y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, b: V3::ZERO, q: Q::ONE, ready: false }, fov: 58.0, snap: true, sens: 1.0, was: Mode::Menu, lens: 58.0, menu: 0.0, rand: Rand::new("camera"), p: V3::ZERO, v: V3::ZERO, fly_yaw: 0.0, fly_pitch: 0.0, speed: 26.0 }
     }
 }
 
@@ -92,7 +102,7 @@ fn ease(k: f64, dt: f64) -> f64 {
     1.0 - (-k * dt).exp()
 }
 
-/// Мышь, правый стик, C, I, колесо.
+/// Мышь, правый стик, C, колесо; режим меняет ui, здесь камера переходит в новый.
 fn look(
     keys: Res<ButtonInput<KeyCode>>,
     pads: Query<&Gamepad>,
@@ -100,27 +110,24 @@ fn look(
     motion: Res<AccumulatedMouseMotion>,
     wheel: Res<AccumulatedMouseScroll>,
     controls: Res<Controls>,
-    mut mode: ResMut<Mode>,
+    mode: Res<Mode>,
     mut rig: ResMut<Rig>,
     eye: Single<&Transform, With<Eye>>,
 ) {
     let rig = &mut *rig;
     let d = motion.delta.as_dvec2();
     let drag = buttons.pressed(MouseButton::Left) || buttons.pressed(MouseButton::Right);
-    if keys.just_pressed(KeyCode::KeyI) {
-        *mode = match *mode {
-            Mode::Drive => {
-                // полёт начинается от нынешней камеры
-                let (yaw, pitch, _) = eye.rotation.to_euler(EulerRot::YXZ);
-                (rig.p, rig.v) = (v3(eye.translation.x as f64, eye.translation.y as f64 + 1.5, eye.translation.z as f64), V3::ZERO);
-                (rig.fly_yaw, rig.fly_pitch) = (yaw as f64, pitch as f64);
-                Mode::Fly
-            }
-            Mode::Fly => {
-                rig.snap = true;
-                Mode::Drive
-            }
-        };
+    if rig.was != *mode {
+        if matches!(*mode, Mode::Fly | Mode::Photo) {
+            // полёт начинается от нынешней камеры
+            let (yaw, pitch, _) = eye.rotation.to_euler(EulerRot::YXZ);
+            let up = if *mode == Mode::Fly { 1.5 } else { 0.0 };
+            (rig.p, rig.v) = (v3(eye.translation.x as f64, eye.translation.y as f64 + up, eye.translation.z as f64), V3::ZERO);
+            (rig.fly_yaw, rig.fly_pitch, rig.lens) = (yaw as f64, pitch as f64, rig.fov);
+        } else if matches!(rig.was, Mode::Fly | Mode::Photo | Mode::Menu) {
+            rig.snap = true;
+        }
+        rig.was = *mode;
     }
     match *mode {
         Mode::Drive => {
@@ -134,8 +141,8 @@ fn look(
                 (rig.yaw, rig.pitch, rig.snap) = (0.0, 0.0, true);
             }
             rig.idle = if drag && d.length_squared() > 0.0 {
-                rig.yaw -= d.x * 0.0042;
-                rig.pitch = clamp(rig.pitch + d.y * 0.0042, -0.25, 0.9);
+                rig.yaw -= d.x * 0.0042 * rig.sens;
+                rig.pitch = clamp(rig.pitch + d.y * 0.0042 * rig.sens, -0.25, 0.9);
                 0.0
             } else {
                 rig.idle
@@ -158,6 +165,16 @@ fn look(
                 rig.speed = clamp(rig.speed * 1.18f64.powf(wheel.delta.y.signum() as f64), 2.0, 400.0);
             }
         }
+        Mode::Photo => {
+            if drag {
+                rig.fly_yaw -= d.x * 0.0042 * rig.sens;
+                rig.fly_pitch = clamp(rig.fly_pitch - d.y * 0.0042 * rig.sens, -1.45, 1.45);
+            }
+            if wheel.delta.y != 0.0 {
+                rig.lens = clamp(rig.lens - wheel.delta.y.signum() as f64 * 3.0, 12.0, 95.0);
+            }
+        }
+        Mode::Menu | Mode::Pause | Mode::Map => {}
     }
 }
 
@@ -204,7 +221,8 @@ fn aim(t: &mut Transform, at: V3, to: V3, up: V3) {
 }
 
 fn ride(time: Res<Time>, mode: Res<Mode>, land: Res<Land>, buttons: Res<ButtonInput<MouseButton>>, mut pl: ResMut<Player>, mut rig: ResMut<Rig>, mut eye: Single<(&mut Transform, &mut Projection), With<Eye>>) {
-    if *mode != Mode::Drive {
+    // на паузе камеру переключают и машину меняют: видно сразу
+    if !matches!(*mode, Mode::Drive | Mode::Pause | Mode::Map) {
         return;
     }
     let rig = &mut *rig;
@@ -301,4 +319,48 @@ fn fly(time: Res<Time>, mode: Res<Mode>, land: Res<Land>, keys: Res<ButtonInput<
     **t = Transform { translation: rig.p.f32().into(), rotation: Quat::from_array(q.f32()), scale: Vec3::ONE };
     rig.fov = 58.0;
     zoom(lens, 58.0);
+}
+
+/// Главное меню: камера медленно летит вдоль тракта.
+fn menu(time: Res<Time>, mode: Res<Mode>, land: Res<Land>, mut rig: ResMut<Rig>, mut eye: Single<(&mut Transform, &mut Projection), With<Eye>>) {
+    if *mode != Mode::Menu {
+        return;
+    }
+    rig.menu += time.delta_secs_f64();
+    let (t, lens) = &mut *eye;
+    let s = 1010.0 + rig.menu * 2.2;
+    let a = land.map.at(0, s, 9.0 + (rig.menu * 0.05).sin() * 3.0);
+    let b = land.map.at(0, s + 70.0, 34.0);
+    aim(t, v3(a.x, a.y + 7.5 + (rig.menu * 0.07).sin() * 1.6, a.z), v3(b.x, b.y - 1.0, b.z), V3::Y);
+    rig.fov = 52.0;
+    zoom(lens, 52.0);
+}
+
+/// Фоторежим: полёт без разгона, не дальше 400 м от машины.
+fn photo(time: Res<Time>, mode: Res<Mode>, land: Res<Land>, pl: Res<Player>, keys: Res<ButtonInput<KeyCode>>, pads: Query<&Gamepad>, controls: Res<Controls>, mut rig: ResMut<Rig>, mut eye: Single<(&mut Transform, &mut Projection), With<Eye>>) {
+    if *mode != Mode::Photo {
+        return;
+    }
+    let rig = &mut *rig;
+    let dt = time.delta_secs_f64();
+    rig.fly_yaw -= controls.look.x as f64 * 0.045;
+    rig.fly_pitch = clamp(rig.fly_pitch - controls.look.y as f64 * 0.03, -1.45, 1.45);
+    let q = Q::axis(V3::Y, rig.fly_yaw).times(Q::axis(V3::X, rig.fly_pitch));
+    let on = |a: KeyCode, b: KeyCode| f64::from(u8::from(keys.pressed(a) || keys.pressed(b)));
+    let stick = pads.iter().next().map_or(Vec2::ZERO, |p| p.left_stick());
+    let dead = |v: f32| if v.abs() < 0.12 { 0.0 } else { v as f64 };
+    let ahead = on(KeyCode::KeyW, KeyCode::ArrowUp) - on(KeyCode::KeyS, KeyCode::ArrowDown) + dead(stick.y);
+    let right = on(KeyCode::KeyD, KeyCode::ArrowRight) - on(KeyCode::KeyA, KeyCode::ArrowLeft) + dead(stick.x);
+    let up = on(KeyCode::KeyE, KeyCode::KeyE) - on(KeyCode::KeyQ, KeyCode::KeyQ);
+    rig.p += (q.rot(-V3::Z) * ahead + q.rot(V3::X) * right + V3::Y * up) * (if keys.pressed(KeyCode::ShiftLeft) { 22.0 } else { 7.0 } * dt);
+    let car = pl.pose.p;
+    let far = rig.p.dist(car);
+    if far > 400.0 {
+        rig.p = car + (rig.p - car) * (400.0 / far);
+    }
+    rig.p.y = rig.p.y.max(land.map.drive(rig.p.x, rig.p.z).h + 0.25).max(water_at(rig.p.x, rig.p.z) + 0.3);
+    let (t, lens) = &mut *eye;
+    **t = Transform { translation: rig.p.f32().into(), rotation: Quat::from_array(q.f32()), scale: Vec3::ONE };
+    rig.fov = rig.lens;
+    zoom(lens, rig.lens);
 }

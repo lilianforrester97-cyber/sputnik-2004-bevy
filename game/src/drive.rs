@@ -18,7 +18,7 @@ impl Plugin for DrivePlugin {
             .init_resource::<Air>()
             .add_systems(PreUpdate, read_input.after(bevy::input::InputSystems))
             .add_systems(FixedUpdate, step.run_if(in_mode(Mode::Drive)))
-            .add_systems(Update, (keys, blend).chain().in_set(Blend));
+            .add_systems(Update, (keys, blend.run_if(in_mode(Mode::Drive))).chain().in_set(Blend));
     }
 }
 

@@ -31,7 +31,7 @@ pub struct CarPlugin;
 impl Plugin for CarPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Panel>()
-            .add_systems(Startup, build)
+            .add_systems(Update, build.run_if(another).before(follow))
             .add_systems(Update, signals.before(Blend))
             .add_systems(Update, follow.after(Blend).before(Shoot))
             .add_systems(Update, shine.after(follow).before(Written));
@@ -82,9 +82,9 @@ const SEVEN: usize = 7;
 pub struct Panel {
     /// 0 выключены, 1 ближний, 2 дальний
     pub lights: u8,
-    auto_lights: bool,
-    left: bool,
-    right: bool,
+    pub auto_lights: bool,
+    pub left: bool,
+    pub right: bool,
     hazard: bool,
     clock: f32,
     wipers: u8,
@@ -92,10 +92,19 @@ pub struct Panel {
     wa: f32,
     /// ход дворников 0..1
     wt: f32,
+    /// Краска из гаража, `None` заводская.
+    pub paint: Option<u32>,
 }
 impl Default for Panel {
     fn default() -> Self {
-        Panel { lights: 0, auto_lights: true, left: false, right: false, hazard: false, clock: 0.0, wipers: 0, auto_wipers: true, wa: 0.0, wt: 0.0 }
+        Panel { lights: 0, auto_lights: true, left: false, right: false, hazard: false, clock: 0.0, wipers: 0, auto_wipers: true, wa: 0.0, wt: 0.0, paint: None }
+    }
+}
+impl Panel {
+    /// Горят ли сейчас левые и правые поворотники.
+    pub fn turns(&self) -> (bool, bool) {
+        let on = (self.left || self.right || self.hazard) && self.clock % 0.72 < 0.38;
+        (on && (self.left || self.hazard), on && (self.right || self.hazard))
     }
 }
 
@@ -197,7 +206,18 @@ fn linear(c: u32) -> [f32; 4] {
     Color::srgb_u8((c >> 16) as u8, (c >> 8) as u8, c as u8).to_linear().to_f32_array()
 }
 
-fn build(mut commands: Commands, world: Res<Baked>, player: Res<Player>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<CarLook>>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
+/// Игрок сел в другую машину: вид собирается заново.
+fn another(player: Res<Player>, mut was: Local<String>) -> bool {
+    let new = *was != player.id;
+    if new {
+        was.clone_from(&player.id);
+    }
+    new
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build(mut commands: Commands, old: Query<Entity, With<Body>>, world: Res<Baked>, player: Res<Player>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<CarLook>>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
+    old.iter().for_each(|e| commands.entity(e).despawn());
     let all: Views = serde_json::from_slice(&std::fs::read(world.assets.join("vehicles/passports.json")).expect("нет passports.json")).expect("passports.json испорчен");
     let look = all.vehicles[&player.id].clone();
     let file = match Glb::open(&world.assets.join(format!("vehicles/{}.glb", player.id))) {
@@ -384,6 +404,6 @@ fn shine(player: Res<Player>, controls: Res<Controls>, panel: Res<Panel>, skies:
     ];
     if let Some(mut b) = buffers.get_mut(&fleet.cars) {
         b.clear();
-        b.extend([fleet.paint].into_iter().chain(set).chain([[0.0, 0.0, skies.sky.env.rain as f32, 1.0], [up.x as f32, up.y as f32, up.z as f32, up.dot(ground) as f32]]));
+        b.extend([panel.paint.map_or(fleet.paint, linear)].into_iter().chain(set).chain([[0.0, 0.0, skies.sky.env.rain as f32, 1.0], [up.x as f32, up.y as f32, up.z as f32, up.dot(ground) as f32]]));
     }
 }

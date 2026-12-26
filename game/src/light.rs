@@ -40,7 +40,7 @@ pub struct Skies {
     /// Время стоит: для сверочных кадров.
     pub still: bool,
     /// Сколько часов осталось домотать по клавише T.
-    skip: f64,
+    pub skip: f64,
     /// «Продвинутая графика».
     pub adv: bool,
 }
@@ -90,9 +90,12 @@ fn sun(mut commands: Commands) {
     ));
 }
 
-fn keys(keys: Res<ButtonInput<KeyCode>>, mut s: ResMut<Skies>) {
-    if keys.just_pressed(KeyCode::KeyT) {
+fn keys(keys: Res<ButtonInput<KeyCode>>, mode: Res<Mode>, mut s: ResMut<Skies>) {
+    if keys.just_pressed(KeyCode::KeyT) && matches!(*mode, Mode::Drive | Mode::Fly) {
         s.skip += 1.0;
+    }
+    if *mode != Mode::Drive {
+        return;
     }
     if keys.just_pressed(KeyCode::KeyG) {
         let w = s.sky.env.weather.next();
@@ -107,14 +110,15 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, mut s: ResMut<Skies>) {
 fn tick(time: Res<Time>, mode: Res<Mode>, mut s: ResMut<Skies>, mut air: ResMut<Air>, eye: Single<&Transform, With<Eye>>) {
     let s = &mut *s;
     let dt = if s.still { 0.0 } else { time.delta_secs_f64().min(0.05) };
-    let _ = mode;
+    // в фоторежиме погода идёт, а время суток стоит
+    let day = if *mode == Mode::Photo { 0.0 } else { dt };
     let env = &mut s.sky.env;
     env.t += dt;
     let jump = s.skip.min(dt * 2.0);
     s.skip -= jump;
-    env.time = (env.time + dt * 24.0 / (s.day * 60.0) + jump) % 24.0;
+    env.time = (env.time + day * 24.0 / (s.day * 60.0) + jump) % 24.0;
     let f = eye.forward();
-    s.sky.update(dt, Look { x: eye.translation.x as f64, dir: [f.x as f64, f.y as f64, f.z as f64], menu: false });
+    s.sky.update(dt, Look { x: eye.translation.x as f64, dir: [f.x as f64, f.y as f64, f.z as f64], menu: *mode == Mode::Menu });
     air.0.wet = s.sky.env.wet;
     air.0.snow = s.sky.env.snow_cover;
 }

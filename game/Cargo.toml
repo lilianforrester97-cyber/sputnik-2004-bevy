@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 bevy.workspace = true
 sputnik_core.workspace = true
+sputnik_draw.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 cpal.workspace = true

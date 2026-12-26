@@ -12,6 +12,7 @@ mod light;
 mod look;
 mod post;
 mod props;
+mod ui;
 
 use bevy::{
     camera::visibility::NoCpuCulling,
@@ -32,13 +33,21 @@ use sputnik_core::{
 };
 use std::path::PathBuf;
 
-const HELP: &str = "WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт";
+const HELP: &str = "WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт, M: карта, Esc: меню";
 
 /// Чем занят игрок.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Mode {
+    /// Главное меню: камера летит вдоль тракта.
+    Menu,
     #[default]
     Drive,
+    /// Мир стоит.
+    Pause,
+    /// Большая карта, мир стоит.
+    Map,
+    /// Фоторежим: машина и время суток стоят, погода идёт.
+    Photo,
     /// Свободный полёт.
     Fly,
 }
@@ -94,7 +103,7 @@ fn main() {
             .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() }),
     )
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
-    .add_plugins((props::PropsPlugin, cards::CardsPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
+    .add_plugins((props::PropsPlugin, cards::CardsPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin, ui::UiPlugin))
     .insert_resource(ClearColor(Color::BLACK))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)
