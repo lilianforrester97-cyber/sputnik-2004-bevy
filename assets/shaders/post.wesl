@@ -13,6 +13,9 @@ import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 @group(0) @binding(4) var depth: texture_depth_2d;
 @group(0) @binding(5) var occlusion: texture_2d<f32>;
 @group(0) @binding(6) var beams: texture_2d<f32>;
+// размытая даль: немного и сильно, в альфе её вес
+@group(0) @binding(7) var soft_a: texture_2d<f32>;
+@group(0) @binding(8) var soft_b: texture_2d<f32>;
 
 const FAR: f32 = 14000.;
 
@@ -104,6 +107,39 @@ fn up(i: FullscreenVertexOutput) -> @location(0) vec4f {
     return vec4f(s / 16. + textureSampleLevel(add, smp, u, 0.).rgb, 1.);
 }
 
+// ---- размытие дали: отдельный режим, по умолчанию выключен. W.blur: слабое, сильное, откуда в метрах, сила ----
+// угол над горизонтом в этой строке кадра
+fn above(v: f32) -> f32 { return ((1. - v) * 2. - 1.) * W.eye_y.w - W.eye_z.y / max(W.eye_y.y, .1); }
+@fragment
+fn far(i: FullscreenVertexOutput) -> @location(0) vec4f {
+    let s = size();
+    var o = vec4f(0.);
+    for (var k = 0; k < 4; k++) {
+        let q = i.uv + (vec2f(f32(k & 1), f32(k >> 1u)) - .5) * 2. / s;
+        let z = far_at(vec2i(floor(q * s)));
+        var w = sst(W.blur.z, W.blur.z * 1.35, z);
+        if z >= FAR { w = 1. - sst(.05, .16, above(q.y)); }
+        o += vec4f(min(textureSampleLevel(src, smp, q, 0.).rgb, vec3f(6.)), 1.) * w;
+    }
+    return o * .25;
+}
+fn blurred(uv: vec2f, r: f32) -> vec4f {
+    let n = vec2f(textureDimensions(src));
+    let px = r * (n.y * 4. / 1080.) / n;
+    var o = textureSampleLevel(src, smp, uv, 0.) * 1.5;
+    for (var k = 0; k < 8; k++) {
+        let a = f32(k) * .7854;
+        o += textureSampleLevel(src, smp, uv + vec2f(cos(a), sin(a)) * px * select(2.6, 1.4, (k & 1) == 0), 0.);
+    }
+    return o / 9.5;
+}
+@fragment
+fn soft1(i: FullscreenVertexOutput) -> @location(0) vec4f { return blurred(i.uv, .5 + .8 * W.blur.w); }
+@fragment
+fn soft2(i: FullscreenVertexOutput) -> @location(0) vec4f { return blurred(i.uv, .7 + 1.3 * W.blur.w); }
+@fragment
+fn soft3(i: FullscreenVertexOutput) -> @location(0) vec4f { return blurred(i.uv, .9 + 2.4 * W.blur.w); }
+
 // ---- лучи от солнца: складывается только небо ----
 @fragment
 fn rays(i: FullscreenVertexOutput) -> @location(0) vec4f {
@@ -166,6 +202,14 @@ fn end(i: FullscreenVertexOutput) -> @location(0) vec4f {
     c = max(c + clamp(c - n4, vec3f(-lm * .22), vec3f(lm * .22)) * .62 * (1. - sst(500., 1100., z)), vec3f(0.));
     let shade = textureSampleLevel(occlusion, smp, u, 0.).x;
     c *= mix(1., shade, W.ao) * mix(vec3f(1.02, 1., .97), vec3f(1.), shade);
+    if W.blur.w > .01 {
+        let sky = z >= FAR;
+        let a = textureSampleLevel(soft_a, smp, u, 0.);
+        let b = textureSampleLevel(soft_b, smp, u, 0.);
+        let k = select(3., 1., sky);
+        if a.a > .01 { c = mix(c, a.rgb / a.a, W.blur.x * select(sst(W.blur.z, W.blur.z * 1.6, z), 1., sky) * min(1., a.a * k)); }
+        if b.a > .01 { c = mix(c, b.rgb / b.a, W.blur.y * select(sst(W.blur.z * 1.2, W.blur.z * 2.8, z), 1., sky) * min(1., b.a * k)); }
+    }
     if W.bow > .01 {
         // радуга: 42 градуса вокруг точки против солнца, вторая бледнее и перевёрнута
         let d = normalize(W.eye_x.xyz * (g0.x * 2. - 1.) * W.eye_x.w + W.eye_y.xyz * (g0.y * 2. - 1.) * W.eye_y.w - W.eye_z.xyz);

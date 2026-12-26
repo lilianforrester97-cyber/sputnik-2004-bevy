@@ -63,7 +63,14 @@ fn count(w: Res<Waiting>, cache: Res<PipelineCache>) {
 #[derive(Resource)]
 struct Shared(AssetId<bevy::render::storage::ShaderBuffer>);
 
+/// Сила размытия дали; 0 значит режим выключен и проходов нет.
+#[derive(Resource)]
+struct Vista(f32);
+
 fn share(mut commands: Commands, main: Res<MainWorld>, have: Option<Res<Shared>>) {
+    if let Some(s) = main.get_resource::<crate::light::Skies>() {
+        commands.insert_resource(Vista(s.blur));
+    }
     if have.is_none()
         && let Some(l) = main.get_resource::<Looks>()
     {
@@ -83,6 +90,8 @@ struct Passes {
     up: [CachedRenderPipelineId; 2],
     rays: [CachedRenderPipelineId; 2],
     end: [CachedRenderPipelineId; 2],
+    far: [CachedRenderPipelineId; 2],
+    soft: [[CachedRenderPipelineId; 2]; 3],
 }
 
 fn pipelines(mut commands: Commands, device: Res<RenderDevice>, server: Res<AssetServer>, full: Res<FullscreenShader>, cache: Res<PipelineCache>) {
@@ -99,6 +108,8 @@ fn pipelines(mut commands: Commands, device: Res<RenderDevice>, server: Res<Asse
                     picture(),
                     picture(),
                     depth,
+                    picture(),
+                    picture(),
                     picture(),
                     picture(),
                 ),
@@ -130,6 +141,8 @@ fn pipelines(mut commands: Commands, device: Res<RenderDevice>, server: Res<Asse
         up: make("up", GLOW),
         rays: make("rays", GLOW),
         end: make("end", TextureFormat::Rgba16Float),
+        far: make("far", TextureFormat::Rgba16Float),
+        soft: ["soft1", "soft2", "soft3"].map(|n| make(n, TextureFormat::Rgba16Float)),
         layout,
         smp,
     };
@@ -143,9 +156,11 @@ struct Sheets {
     down: Vec<CachedTexture>,
     up: Vec<CachedTexture>,
     ray: CachedTexture,
+    /// размытая даль: половинный кадр и три круга в четверть
+    far: Option<[CachedTexture; 4]>,
 }
 
-fn textures(mut commands: Commands, device: Res<RenderDevice>, mut cache: ResMut<TextureCache>, views: Query<(Entity, &ExtractedView), With<Finish>>) {
+fn textures(mut commands: Commands, vista: Option<Res<Vista>>, device: Res<RenderDevice>, mut cache: ResMut<TextureCache>, views: Query<(Entity, &ExtractedView), With<Finish>>) {
     for (e, view) in &views {
         let (w, h) = (view.viewport.z, view.viewport.w);
         if w == 0 || h == 0 {
@@ -171,6 +186,7 @@ fn textures(mut commands: Commands, device: Res<RenderDevice>, mut cache: ResMut
             down: (1..=5).map(|k| make("post_down", k, GLOW)).collect(),
             up: (1..=4).map(|k| make("post_up", k, GLOW)).collect(),
             ray: make("post_ray", 2, GLOW),
+            far: vista.as_ref().filter(|v| v.0 > 0.01).map(|_| [("post_far", 1), ("post_soft1", 2), ("post_soft2", 2), ("post_soft3", 2)].map(|(n, k)| make(n, k, TextureFormat::Rgba16Float))),
         };
         commands.entity(e).insert(sheets);
     }
@@ -190,7 +206,7 @@ fn draw(
     let Some(light) = buffers.get(shared.0) else { return };
     let k = usize::from(msaa.samples() > 1);
     let ready = |id: &[CachedRenderPipelineId; 2]| cache.get_render_pipeline(id[k]);
-    let (Some(ao), Some(blur), Some(bright), Some(down), Some(up), Some(rays), Some(end)) = (ready(&p.ao), ready(&p.ao_blur), ready(&p.bright), ready(&p.down), ready(&p.up), ready(&p.rays), ready(&p.end)) else {
+    let (Some(ao), Some(blur), Some(bright), Some(down), Some(up), Some(rays), Some(end), Some(far), Some(soft1), Some(soft2), Some(soft3)) = (ready(&p.ao), ready(&p.ao_blur), ready(&p.bright), ready(&p.down), ready(&p.up), ready(&p.rays), ready(&p.end), ready(&p.far), ready(&p.soft[0]), ready(&p.soft[1]), ready(&p.soft[2])) else {
         return;
     };
     let layout = cache.get_bind_group_layout(&p.layout[k]);
@@ -198,8 +214,8 @@ fn draw(
     let write = target.post_process_write();
     let scene = write.source;
     // незанятые места закрываются любой картинкой, в которую этот проход не пишет
-    let mut pass = |label: &str, pipeline: &RenderPipeline, to: &TextureView, src: &TextureView, add: &TextureView, shade: &TextureView, beams: &TextureView| {
-        let group = device.create_bind_group(label, &layout, &BindGroupEntries::sequential((light.buffer.as_entire_binding(), &p.smp, src, add, &z, shade, beams)));
+    let mut pass = |label: &str, pipeline: &RenderPipeline, to: &TextureView, [src, add, shade, beams, soft_a, soft_b]: [&TextureView; 6]| {
+        let group = device.create_bind_group(label, &layout, &BindGroupEntries::sequential((light.buffer.as_entire_binding(), &p.smp, src, add, &z, shade, beams, soft_a, soft_b)));
         let mut r = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
             label: Some(label),
             color_attachments: &[Some(RenderPassColorAttachment { view: to, depth_slice: None, resolve_target: None, ops: Operations::default() })],
@@ -216,17 +232,26 @@ fn draw(
     let (a0, a1, ray) = (v(&s.ao[0]), v(&s.ao[1]), v(&s.ray));
     let d: Vec<TextureView> = s.down.iter().map(v).collect();
     let u: Vec<TextureView> = s.up.iter().map(v).collect();
-    pass("post_ao", ao, &a0, scene, scene, scene, scene);
-    pass("post_ao_blur", blur, &a1, &a0, scene, scene, scene);
-    pass("post_bright", bright, &d[0], scene, scene, scene, scene);
+    let only = |src| [src, scene, scene, scene, scene, scene];
+    pass("post_ao", ao, &a0, only(scene));
+    pass("post_ao_blur", blur, &a1, only(&a0));
+    pass("post_bright", bright, &d[0], only(scene));
     for i in 1..5 {
-        pass("post_down", down, &d[i], &d[i - 1], scene, scene, scene);
+        pass("post_down", down, &d[i], only(&d[i - 1]));
     }
     for i in (0..4).rev() {
-        pass("post_up", up, &u[i], if i == 3 { &d[4] } else { &u[i + 1] }, &d[i], scene, scene);
+        pass("post_up", up, &u[i], [if i == 3 { &d[4] } else { &u[i + 1] }, &d[i], scene, scene, scene, scene]);
     }
-    pass("post_rays", rays, &ray, scene, scene, scene, scene);
-    pass("post_end", end, write.destination, scene, &u[0], &a1, &ray);
+    pass("post_rays", rays, &ray, only(scene));
+    let soft = s.far.as_ref().map(|f| f.each_ref().map(v));
+    if let Some([f, s1, s2, s3]) = &soft {
+        pass("post_far", far, f, only(scene));
+        pass("post_soft1", soft1, s1, only(f));
+        pass("post_soft2", soft2, s2, only(s1));
+        pass("post_soft3", soft3, s3, only(s2));
+    }
+    let (soft_a, soft_b) = soft.as_ref().map_or((scene, scene), |f| (&f[1], &f[3]));
+    pass("post_end", end, write.destination, [scene, &u[0], &a1, &ray, soft_a, soft_b]);
 }
 
 /// Что ставить на камеру, чтобы картинку доводила наша обработка, а не Bevy.

@@ -8,7 +8,7 @@ use crate::{
 };
 use bevy::{light::CascadeShadowConfigBuilder, prelude::*, render::storage::ShaderBuffer};
 use sputnik_core::{
-    kit::clamp01,
+    kit::{clamp01, smooth},
     sky::{Look, Sky, Weather},
     vec::V3,
 };
@@ -43,6 +43,8 @@ pub struct Skies {
     skip: f64,
     /// «Продвинутая графика».
     pub adv: bool,
+    /// Режим «дальняя трава, даль размыта»: сила размытия, 0 выключает.
+    pub blur: f32,
 }
 
 impl Default for Skies {
@@ -61,7 +63,7 @@ impl Default for Skies {
         sky.update(0.0, Look::default());
         // дальше погода меняется плавно
         sky.fast = false;
-        Skies { sky, day: 24.0, still, skip: 0.0, adv: true }
+        Skies { sky, day: 24.0, still, skip: 0.0, adv: true, blur: option("--blur").and_then(|v| v.parse().ok()).unwrap_or(0.0) }
     }
 }
 
@@ -214,7 +216,8 @@ fn write(
     r.push(v(e.mood.light, exposure));
     r.push(v([saturation, bloom, ao], 0.0));
     r.push(v([e.bow, clamp01(rays), e.rain], kmh / 30.0));
-    r.push([0.0; 4]);
+    let k = s.blur as f64;
+    r.push([smooth(0.0, 0.35, k) as f32, smooth(0.12, 0.75, k) as f32, (GRASS * 0.88).max(60.0), s.blur]);
     r.push(at.right().extend(tan * aspect).to_array());
     r.push(at.up().extend(tan).to_array());
     r.push(at.back().extend(near).to_array());
