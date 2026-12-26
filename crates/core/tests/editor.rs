@@ -150,7 +150,9 @@ fn saved_and_started_again() {
     assert!(!d.saved);
     let k = d.karta(Vec::new(), vec![Herd { id: "goat".into(), n: 2, x: 1.0, z: 2.0, r: 6.0, pen: 0 }]);
     assert!(k.herds.is_none() && k.cars.is_none());
-    let k = Karta::parse(k.text().as_bytes()).unwrap().0;
+    let file = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("karta-test/saved.json");
+    k.store(&file).unwrap();
+    let k = Karta::load(&file).unwrap();
 
     let (w2, mut d2) = b.run(&k);
     let live = stock(&d.goods);

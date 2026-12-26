@@ -2,7 +2,7 @@
 use serde_json::Value;
 use sputnik_core::{
     data::{Kind, Layout, Place},
-    edits::{Edit, Goods, Karta, Look, Shape, Spot, Tag, World, apply, guess, light, lods},
+    edits::{Edit, Goods, Karta, Look, Shape, Spot, Tag, World, apply, cm, guess, light, lods},
     lawn::Bans,
     map::Map,
     models::Models,
@@ -220,4 +220,26 @@ fn owners_file() {
     println!("поверх запечённых: найдено {}, пропало {}, уже стоят {}, предметов было {} стало {}", laid.found, laid.lost, laid.twice, before.0, w.layout.len());
     assert_eq!(laid.twice, k.items.iter().filter(|q| q.at.is_none()).count());
     assert_eq!((w.layout.len(), laid.goods.solids().count()), before);
+}
+
+/// Каждая модель карты находится по своему месту, даже если она стоит ровно между сантиметрами.
+#[test]
+fn every_place_is_found() {
+    let a = assets();
+    let (map, models) = (Map::load(&a).unwrap(), Models::load(&a).unwrap());
+    let mut w = World { layout: Layout::load(&a).unwrap(), about: serde_json::json!({}), bans: Bans::default() };
+    let (n, mut items, mut close) = (w.layout.len(), Vec::new(), 0);
+    for i in 0..n {
+        let p = w.layout.place(i).pos.map(f64::from);
+        let edge = |v: f64| ((v * 100.0).abs().fract() - 0.5).abs() < 0.03;
+        if edge(p[0]) || edge(p[2]) {
+            close += 1;
+            // и так, как округлил бы браузер, и как мы
+            let at = if close % 2 == 0 { [cm(p[0], p[2]).0 as f64 / 100.0, cm(p[0], p[2]).1 as f64 / 100.0] } else { [(p[0] * 100.0 + 0.5).floor() / 100.0, (p[2] * 100.0 + 0.5).floor() / 100.0] };
+            items.push(Edit { id: w.layout.kind(i).id.clone(), at: Some(at), ..Edit::default() });
+        }
+    }
+    let laid = apply(&map, &models, &mut w, &Karta { items, ..Karta::default() });
+    println!("у границы сантиметра {close}, нашлось {}, пропало {}", laid.found, laid.lost);
+    assert_eq!((laid.found, laid.lost, w.layout.len()), (close, 0, n - close));
 }

@@ -680,6 +680,11 @@ pub struct Laid {
 pub fn cm(x: f64, z: f64) -> (i64, i64) {
     ((x * 100.0).round() as i64, (z * 100.0).round() as i64)
 }
+/// Все сантиметры, в которые место могло попасть: у моделей владельца три знака, и пятёрка в третьем
+/// при пересчёте в f32 округляется то вверх, то вниз.
+fn cms(x: f64, z: f64) -> impl Iterator<Item = (i64, i64)> {
+    [-1e-3, 1e-3].into_iter().flat_map(move |a| [-1e-3, 1e-3].map(|b| cm(x + a, z + b)))
+}
 
 struct Ob {
     kind: usize,
@@ -703,7 +708,6 @@ pub fn apply(map: &Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
     }
     let mut kinds = w.layout.kinds.clone();
     let mut obs: Vec<Ob> = kinds.iter().enumerate().flat_map(|(kind, k)| w.layout.places(k).map(move |place| Ob { kind, place, gone: false, item: None })).collect();
-    let spot = |o: &Ob| cm(o.place.pos[0] as f64, o.place.pos[2] as f64);
 
     // чьи это правки
     let mut want: HashMap<(&str, (i64, i64)), usize> = HashMap::new();
@@ -711,20 +715,21 @@ pub fn apply(map: &Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
     for (i, q) in e.items.iter().enumerate() {
         match (q.at, q.to) {
             (Some(at), _) => _ = want.insert((&q.id, cm(at[0], at[1])), i),
-            // у места три знака: оно может лежать ровно между сантиметрами
-            (None, Some(to)) => adds.extend([-1e-3, 1e-3].into_iter().flat_map(|a| [-1e-3, 1e-3].map(|b| (q.id.as_str(), cm(to.x + a, to.z + b))))),
+            (None, Some(to)) => _ = adds.insert((&q.id, cm(to.x, to.z))),
             _ => {}
         }
     }
     let mut hit: HashMap<usize, usize> = HashMap::new();
     let mut there: HashMap<(String, (i64, i64)), Place> = HashMap::new();
     for (n, o) in obs.iter().enumerate() {
-        let key = (kinds[o.kind].id.as_str(), spot(o));
-        if let Some(i) = want.get(&key) {
-            hit.entry(*i).or_insert(n);
-        }
-        if adds.contains(&key) {
-            there.insert((key.0.into(), key.1), o.place);
+        let id = kinds[o.kind].id.as_str();
+        for key in cms(o.place.pos[0] as f64, o.place.pos[2] as f64).map(|c| (id, c)) {
+            if let Some(i) = want.get(&key) {
+                hit.entry(*i).or_insert(n);
+            }
+            if adds.contains(&key) {
+                there.insert((id.into(), key.1), o.place);
+            }
         }
     }
 
@@ -795,7 +800,7 @@ pub fn apply(map: &Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
             },
         };
         let stands = |p: &Place| (p.pos[0] as f64 - to.x).abs() < 2e-3 && (p.pos[2] as f64 - to.z).abs() < 2e-3 && ((p.yaw as f64 - to.ry) / 2.0).sin().abs() < 0.01;
-        if ob.is_none() && [-1e-3, 1e-3].iter().any(|a| [-1e-3, 1e-3].iter().any(|b| there.get(&(q.id.clone(), cm(to.x + a, to.z + b))).is_some_and(stands))) {
+        if ob.is_none() && there.get(&(q.id.clone(), cm(to.x, to.z))).is_some_and(stands) {
             laid.twice += 1;
             continue;
         }

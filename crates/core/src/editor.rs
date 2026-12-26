@@ -2,7 +2,7 @@
 //! что изменилось, лежит в `fresh`, `wiped` и `goods.fresh`, а на экран это переносит game/src/edit.
 use crate::{
     data::Layout,
-    edits::{Edit, Goods, Karta, Laid, Look, Pose, Shape, Spot, Tag, Tie, WIPE, floor_at, guess, light, round, size_of},
+    edits::{Edit, Goods, Karta, Laid, Look, Pose, Shape, Spot, Tag, Tie, WIPE, cm, floor_at, guess, light, round, size_of},
     fauna::Herd,
     fleet::Stand,
     kit::{Rand, clamp},
@@ -333,7 +333,7 @@ impl Desk {
         let to = q.and_then(|q| q.to).unwrap_or(Spot { x, z, dy: y - floor_at(site.map, x, z), ry: p.yaw as f64, s: p.scale.map(f64::from), pitch: p.pitch as f64 });
         let now = State { x: to.x, z: to.z, dy: to.dy, ry: to.ry, s: to.s, pitch: to.pitch, del: false, look: look.clone(), pad: q.is_some_and(|q| q.pad), n: 0 };
         let name = site.models.by_file(&k.file).map_or(&k.id, |m| &m.name).clone();
-        let (add, at) = (q.is_some_and(|q| q.at.is_none()), q.and_then(|q| q.at).unwrap_or([round(x, 100.0), round(z, 100.0)]));
+        let (add, at) = (q.is_some_and(|q| q.at.is_none()), q.and_then(|q| q.at).unwrap_or([cm(x, z).0 as f64 / 100.0, cm(x, z).1 as f64 / 100.0]));
         let own = Some(self.ties(site, place));
         let i = self.put(Rec { what: What::Model, id: k.id.clone(), name, cls: k.cls.clone(), now, y, tint: p.tint, tie: Some(place), paint: None, opt: None, r: 0.0, pen: 0, body: NOTHING, ghost: false, dirty: false, dead: false, add, at, first: look, item, own, shapes: None, out: false });
         self.taken.insert(place, i);
