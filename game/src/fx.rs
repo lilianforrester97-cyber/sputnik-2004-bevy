@@ -26,7 +26,7 @@ use std::collections::HashMap;
 pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, build).add_systems(Update, tick.after(Shoot));
+        app.add_systems(Startup, build).add_systems(Update, tick.after(Shoot).after(crate::far::fly));
     }
 }
 
@@ -119,6 +119,13 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
     let all = if lamps.all.is_empty() { vec![[0.0; 4]] } else { lamps.all.clone() };
     let lamp_count = all.len() as u32;
     let lamp_buffer = buffers.add(ShaderBuffer::from(all));
+    let life = crate::far::about(&world.assets);
+    let full = |l: Vec<[f32; 4]>| if l.is_empty() { vec![[0.0; 4]] } else { l };
+    // у фонарей сила на 10 больше: по этому шейдер отличает их от окон
+    let lights = full(life.lights.iter().map(|l| [l[0], l[1], l[2], l[3] + l[4] * 10.0]).collect());
+    let fires = full(life.fires.clone());
+    let (light_count, fire_count) = (lights.len() as u32, fires.len() as u32);
+    let (light_buffer, fire_buffer) = (buffers.add(ShaderBuffer::from(lights)), buffers.add(ShaderBuffer::from(fires)));
     let list = [
         (Layer::Rain, RAIN as u32, &values),
         (Layer::Splash, SPLASH as u32, &values),
@@ -135,10 +142,14 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
         (Layer::Halo, lamp_count, &lamp_buffer),
         (Layer::Glow, 4, &values),
         (Layer::Blob, 1, &values),
+        (Layer::Lights, light_count, &light_buffer),
+        (Layer::Fire, fire_count * 5, &fire_buffer),
+        (Layer::Cranes, 0, &values),
     ];
     for (layer, count, extra) in list {
         let look = mats.add(FxLook { world: looks.world.clone(), fx: values.clone(), extra: extra.clone(), layer });
-        commands.spawn((layer, Mesh3d(meshes.add(blanks(count, [-1.0, 1.0]))), MeshMaterial3d(look), Transform::default(), if matches!(layer, Layer::Smoke | Layer::Blob) { Visibility::Inherited } else { Visibility::Hidden }, NoFrustumCulling, NoAutoAabb, NotShadowCaster));
+        let mesh = if layer == Layer::Cranes { crate::far::wedge() } else { blanks(count, [-1.0, 1.0]) };
+        commands.spawn((layer, Mesh3d(meshes.add(mesh)), MeshMaterial3d(look), Transform::default(), if matches!(layer, Layer::Smoke | Layer::Blob | Layer::Fire) { Visibility::Inherited } else { Visibility::Hidden }, NoFrustumCulling, NoAutoAabb, NotShadowCaster));
     }
     let mut trees = HashMap::new();
     for k in world.layout.kinds.iter().filter(|k| k.cls == "tree") {
@@ -176,7 +187,7 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, lamps: Re
 }
 
 /// Общие значения в vec4: 15 строк, след, блики, машина, высоты.
-const ROWS: usize = 15 + TRAIL + 10 + (HN * HN / 4) as usize;
+const ROWS: usize = 15 + TRAIL + 12 + (HN * HN / 4) as usize;
 
 struct Born {
     p: [f64; 3],
@@ -407,6 +418,7 @@ fn tick(
     panel: Res<Panel>,
     skies: Res<Skies>,
     lamps: Res<Lamps>,
+    cranes: Res<crate::far::Cranes>,
     eye: Single<(&Transform, &Projection), With<Eye>>,
     window: Single<&Window>,
     mut layers: Query<(&Layer, &mut Visibility)>,
@@ -528,7 +540,9 @@ fn tick(
             Layer::Soft => t < fx.soft.until,
             Layer::Hard => t < fx.hard.until,
             Layer::Tracks => t - fx.seen < 110.0,
-            Layer::Smoke | Layer::Blob => true,
+            Layer::Smoke | Layer::Blob | Layer::Fire => true,
+            Layer::Lights => s.night > 0.3,
+            Layer::Cranes => cranes.fly,
             Layer::Halo => s.night > 0.2 && skies.adv,
             Layer::Glow => lamps.glow.iter().skip(1).step_by(2).any(|g| g[3] > 0.01),
         };
@@ -561,6 +575,8 @@ fn tick(
     r.extend(lamps.glow);
     r.push(v4(player.pose.q.rot(V3::Y), 0.0));
     r.push([(car.pass.length * 0.5825) as f32, (car.pass.width * 0.67) as f32, (car.pass.mid - car.pass.ox) as f32, 0.0]);
+    r.push(v4(cranes.p, if cranes.fly { 1.0 } else { 0.0 }));
+    r.push([cranes.dir[0] as f32, cranes.dir[1] as f32, 0.0, 0.0]);
     r.extend(fx.heights.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]));
     if let Some(mut b) = buffers.get_mut(&fx.values) {
         b.clear();

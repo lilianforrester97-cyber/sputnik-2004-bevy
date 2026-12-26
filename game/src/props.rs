@@ -59,8 +59,8 @@ fn open(path: &Path) -> Glb {
     Glb::open(path).unwrap_or_else(|e| panic!("не открылась модель {e}"))
 }
 
-const POS: (&str, MeshVertexAttribute) = ("POSITION", Mesh::ATTRIBUTE_POSITION);
-const PROP: [(&str, MeshVertexAttribute); 4] = [POS, ("COLOR_0", COLOR8), ("_AX", AX), ("TEXCOORD_0", AU)];
+pub const POS: (&str, MeshVertexAttribute) = ("POSITION", Mesh::ATTRIBUTE_POSITION);
+pub const PROP: [(&str, MeshVertexAttribute); 4] = [POS, ("COLOR_0", COLOR8), ("_AX", AX), ("TEXCOORD_0", AU)];
 
 #[allow(clippy::too_many_arguments)]
 fn land(
@@ -98,6 +98,10 @@ fn land(
             let Some(q) = m.primitives.first() else { continue };
             let points = file.floats::<3>(q, "POSITION").unwrap_or_default();
             let name = m.name.trim_end_matches(|c: char| c.is_ascii_digit());
+            // из дали здесь только неподвижное: башни, ЛЭП, вторая деревня; остальным занят far.rs
+            if name == "far" && !["far0", "far1", "far3"].contains(&m.name.as_str()) {
+                continue;
+            }
             let want: &[(&str, MeshVertexAttribute)] = match name {
                 "tile" => &[POS, ("COLOR_0", COLOR8), ("_AX", AX), ("_AN", AN)],
                 "asphalt" => &[POS, ("_AR", AR), ("_AS", AS)],
@@ -144,14 +148,14 @@ fn land(
 }
 
 /// Место вершины в 16 бит на ось: у модели в 20 м это треть миллиметра.
-fn squeeze(m: &mut Mesh) {
+pub fn squeeze(m: &mut Mesh) {
     if let Err(e) = m.compress_positions() {
         error!("вершины не сжались: {e}");
     }
 }
 
 /// Яркость копии в метке: 0.5..1.5 в шестнадцати битах.
-fn tag(tint: f32) -> MeshTag {
+pub fn tag(tint: f32) -> MeshTag {
     MeshTag::new(((tint - 0.5) * 65535.0).round().clamp(0.0, 65535.0) as u32)
 }
 

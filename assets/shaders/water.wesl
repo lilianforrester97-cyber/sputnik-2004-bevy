@@ -1,7 +1,8 @@
-// река, озеро и водопады. Без зеркала: так решил владелец.
+// река, озеро, водопады и ручей. Без зеркала: так решил владелец.
 // check: VIEW_PROJECTION_PERSPECTIVE, RIVER
 // check: VIEW_PROJECTION_PERSPECTIVE, LAKE
 // check: VIEW_PROJECTION_PERSPECTIVE, FALLS
+// check: VIEW_PROJECTION_PERSPECTIVE, FALLS, BROOK
 import super::world::{W, sst, h21, vn, air, cloud_shade};
 import super::lit::lit;
 import bevy_pbr::render::{mesh_functions, view_transformations::position_world_to_clip};
@@ -87,7 +88,28 @@ fn fragment(i: Out) -> @location(0) vec4f {
     return vec4f(air(o, p), 1.);
 }
 
-@if(FALLS)
+@if(BROOK)
+@fragment
+fn fragment(i: Out) -> @location(0) vec4f {
+    let p = i.world.xyz;
+    let f = i.f;
+    let st = clamp(f.w, 0., 1.);
+    let v = f.y * 1.6 - W.time * mix(2.6, 6.5, st);
+    let deep = (W.amb * .55 + W.sun * .16) * vec3f(.36, .58, .62);
+    let foam = W.amb * .95 + W.sun * .52;
+    if f.w < 0. {
+        // заводь под уступом
+        let r = abs(f.x);
+        let ring = sst(.52, .74, vn(p.xz * 2.4 + vec2f(W.time * .5, -W.time * .4)) + (1. - r) * .32);
+        return vec4f(air(mix(deep, foam, ring * .75), p), .9 * (1. - sst(.86, 1., r)));
+    }
+    let s = vn(vec2f(f.x * 3.4, v * .55)) * .6 + vn(vec2f(f.x * 8., v * 1.3)) * .4;
+    let e = 1. - sst(.62, 1., abs(f.x) + (vn(vec2f(f.x * 2., v * .4)) - .5) * .5);
+    let c = mix(deep * 1.25, foam, sst(.34, .66, s) * mix(.45, 1., st));
+    return vec4f(air(c, p), e * mix(.78, .55 + .45 * sst(.25, .6, s), st) * sst(0., .05, f.z));
+}
+
+@if(FALLS && !BROOK)
 @fragment
 fn fragment(i: Out) -> @location(0) vec4f {
     let p = i.world.xyz;

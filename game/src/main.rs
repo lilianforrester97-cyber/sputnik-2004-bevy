@@ -1,12 +1,13 @@
 //! «Спутник 2004» на Bevy: сборка приложения. Физика и карта лежат в sputnik_core, здесь то, что видно и чем управляют.
 //!
-//! cargo run -p sputnik -- [--radius 900] [--assets папка] [--size 1280x720] [--novsync] [--shot кадр.png] [--place trakt:2300] [--drive 6] [--view far]
+//! cargo run -p sputnik -- [--radius 4000] [--assets папка] [--size 1280x720] [--novsync] [--shot кадр.png] [--place trakt:2300] [--drive 6] [--view far]
 //! radius: сколько метров вокруг старта заселять предметами; shot: снять кадр и выйти.
 mod camera;
 mod car;
 mod cards;
 mod dome;
 mod drive;
+mod far;
 mod fx;
 mod glb;
 mod light;
@@ -75,7 +76,7 @@ fn main() {
     };
     // то же место, что в игре: 40 м по тракту, правая полоса
     let start = roads[0].at(40.0, 1.78);
-    let radius = option("--radius").and_then(|v| v.parse().ok()).unwrap_or(900.0);
+    let radius = option("--radius").and_then(|v| v.parse().ok()).unwrap_or(4000.0);
     let size = option("--size").and_then(|v| { let (w, h) = v.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?)) }).unwrap_or((1280u32, 720u32));
     // без ограничения частотой монитора видно настоящую скорость
     let present_mode = if std::env::args().any(|a| a == "--novsync") { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync };
@@ -95,7 +96,7 @@ fn main() {
             .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() }),
     )
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
-    .add_plugins((props::PropsPlugin, cards::CardsPlugin, fx::FxPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
+    .add_plugins((props::PropsPlugin, cards::CardsPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin))
     .insert_resource(ClearColor(Color::BLACK))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)

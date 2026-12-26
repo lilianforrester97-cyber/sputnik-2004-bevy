@@ -30,6 +30,7 @@ impl Plugin for LookPlugin {
             MaterialPlugin::<FarLook>::default(),
             MaterialPlugin::<CardLook>::default(),
             MaterialPlugin::<FxLook>::default(),
+            MaterialPlugin::<WireLook>::default(),
         ))
         .add_systems(PreStartup, prepare);
     }
@@ -216,6 +217,7 @@ pub enum Water {
     River,
     Lake,
     Falls,
+    Brook,
 }
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
 #[bind_group_data(Water)]
@@ -243,18 +245,22 @@ impl Material for WaterLook {
         false
     }
     fn alpha_mode(&self) -> AlphaMode {
-        if self.kind == Water::Falls { AlphaMode::Blend } else { AlphaMode::Opaque }
+        if matches!(self.kind, Water::Falls | Water::Brook) { AlphaMode::Blend } else { AlphaMode::Opaque }
     }
     fn depth_bias(&self) -> f32 {
         4.0 * ORDER
     }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
-        let (a, def) = match key.bind_group_data {
-            Water::River => (glb::AE, "RIVER"),
-            Water::Lake => (glb::AE, "LAKE"),
-            Water::Falls => (glb::AF, "FALLS"),
+        let (a, defs): (_, &[&str]) = match key.bind_group_data {
+            Water::River => (glb::AE, &["RIVER"]),
+            Water::Lake => (glb::AE, &["LAKE"]),
+            Water::Falls => (glb::AF, &["FALLS"]),
+            Water::Brook => (glb::AF, &["FALLS", "BROOK"]),
         };
-        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION, a], &[def], None)
+        if key.bind_group_data == Water::Brook {
+            lift(d, 8, 2.0);
+        }
+        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION, a], defs, None)
     }
 }
 
@@ -498,6 +504,9 @@ pub enum Layer {
     Halo,
     Glow,
     Blob,
+    Lights,
+    Fire,
+    Cranes,
 }
 impl Layer {
     /// Ключ шейдера и место среди прозрачного: больше значит позже.
@@ -518,6 +527,9 @@ impl Layer {
             Layer::Halo => ("HALO", 6.0),
             Layer::Glow => ("GLOW", 6.0),
             Layer::Blob => ("BLOB", 2.0),
+            Layer::Lights => ("LIGHTS", 6.0),
+            Layer::Fire => ("FIRE", 5.0),
+            Layer::Cranes => ("CRANES", 0.0),
         }
     }
 }
@@ -547,8 +559,8 @@ impl Material for FxLook {
     }
     fn alpha_mode(&self) -> AlphaMode {
         match self.layer {
-            Layer::Leaves | Layer::Wings => AlphaMode::Opaque,
-            Layer::Halo | Layer::Glow => AlphaMode::Add,
+            Layer::Leaves | Layer::Wings | Layer::Cranes => AlphaMode::Opaque,
+            Layer::Halo | Layer::Glow | Layer::Lights => AlphaMode::Add,
             _ => AlphaMode::Blend,
         }
     }
@@ -563,6 +575,33 @@ impl Material for FxLook {
     }
     fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, key: MaterialPipelineKey<Self>) -> Spec {
         shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[key.bind_group_data.about().0], None)
+    }
+}
+
+/// Провода и тросы.
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+pub struct WireLook {
+    #[storage(0, read_only)]
+    pub world: Handle<ShaderBuffer>,
+}
+impl Material for WireLook {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/wire.wesl".into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        "shaders/wire.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(_: &MaterialPipeline, d: &mut RenderPipelineDescriptor, layout: &MeshVertexBufferLayoutRef, _: MaterialPipelineKey<Self>) -> Spec {
+        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION], &[], None)
     }
 }
 

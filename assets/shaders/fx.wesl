@@ -14,6 +14,9 @@
 // check: VIEW_PROJECTION_PERSPECTIVE, HALO
 // check: VIEW_PROJECTION_PERSPECTIVE, GLOW
 // check: VIEW_PROJECTION_PERSPECTIVE, BLOB
+// check: VIEW_PROJECTION_PERSPECTIVE, LIGHTS
+// check: VIEW_PROJECTION_PERSPECTIVE, FIRE
+// check: VIEW_PROJECTION_PERSPECTIVE, CRANES
 import super::world::{W, sst, vn, air};
 import bevy_pbr::render::view_transformations::position_world_to_clip;
 
@@ -46,6 +49,9 @@ struct Fx {
     // верх машины; пятно под ней: половина длины, половина ширины, сдвиг вперёд
     up: vec4f,
     blob: vec4f,
+    // журавли: первая птица, летят ли; куда
+    crane: vec4f,
+    crane_dir: vec4f,
     // высоты земли вокруг, клетка 2 м, адрес по кругу
     heights: array<f32, 4096>,
 }
@@ -58,8 +64,8 @@ struct Mark { p: vec4f, s: vec4f }
 @if(TRACKS)
 // место и время; вбок x, z, вид, плотность (дробная часть вида это путь)
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> marks: array<Mark>;
-@if(SMOKE || HALO)
-// трубы: место и дым; лампы: место и сила
+@if(SMOKE || HALO || LIGHTS || FIRE)
+// трубы: место и дым; лампы и костры: место и сила; дальние огни: сила, у фонарей на 10 больше
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<storage, read> pipes: array<vec4f>;
 
 struct Out {
@@ -398,6 +404,47 @@ fn vertex(@location(0) v: vec3f) -> Out {
     p = a.xyz + (W.eye_x.xyz * q.x + W.eye_y.xyz * q.y) * a.w * .5;
     o.color = F.glow[n * 2u + 1u];
 }
+@if(LIGHTS) {
+    // огни второй деревни
+    let a = pipes[u32(id) - 1u];
+    let lamp = step(5., a.w);
+    let k0 = a.w - lamp * 10.;
+    let l = k0 * sst(.35, .8, W.night) * (.9 + .1 * sin(W.time * (1. + k0 * 5.) + a.x));
+    if l <= .01 { return o; }
+    let z = max(dot(a.xyz - W.cam, -W.eye_z.xyz), 1.);
+    p = a.xyz + (W.eye_x.xyz * q.x + W.eye_y.xyz * q.y) * clamp(5200. / z, 3.5, 26.) * (.7 + .5 * l) * .5 * F.pix * z;
+    o.color = vec4f(mix(vec3f(1., .55, .20), vec3f(1., .80, .52), lamp), l);
+}
+@if(FIRE) {
+    // пять язычков на костёр
+    let n = u32(id) - 1u;
+    let a = pipes[n / 5u];
+    if a.w <= 0. { return o; }
+    let k = f32(n % 5u);
+    let h = f32(n / 5u) * 3.7 + k * 1.31;
+    let r = select(.13, 0., k < .5);
+    let tall = select(.5, .78, k < .5) * a.w;
+    p = a.xyz + vec3f(cos(k * 2.4) * r, 0., sin(k * 2.4) * r) + vec3f(W.wind.x, 0., W.wind.y) * W.wind.z * v.y * .3;
+    p += W.eye_x.xyz * q.x * .24 * a.w + W.eye_y.xyz * v.y * tall * (.85 + .2 * sin(W.time * 7. + h * 5.));
+    o.u = vec2f(q.x, v.y);
+    o.s = vec4f(h, 0., 0., 0.);
+}
+@if(CRANES) {
+    // v: x и z птицы, в середине её номер
+    if F.crane.w <= 0. { return o; }
+    let n = floor(v.y + .5);
+    let s = (n - floor(n / 2.) * 2.) * 2. - 1.;
+    let k = floor((n + 1.) * .5);
+    let f = F.crane_dir.xy;
+    let r = vec2f(-f.y, f.x);
+    let w = abs(v.x);
+    let g = vec3f(v.x, 0., v.z) * 1.35;
+    let up = w * w * sin(W.time * 4.6 - k * .55 + n * .3) * .62 + w * .10;
+    let at = -f * k * 3.6 + r * s * k * 2.7 + r * sin(W.time * .5 + k) * .5;
+    let z = g.z * f + g.x * r;
+    p = F.crane.xyz + vec3f(at.x + z.x, sin(W.time * .8 + n) * .5 - k * .12 + up, at.y + z.y);
+    o.color = vec4f(vec3f(.10, .10, .11) * (W.amb * 1.6 + W.sun * .35), 1.);
+}
 @if(BLOB) {
     p = F.car + F.dir * (F.blob.z + q.x * F.blob.x) + cross(F.dir, F.up.xyz) * q.y * F.blob.y + F.up.xyz * .035;
     o.color = vec4f(.010, .008, .014, .80);
@@ -465,6 +512,18 @@ fn fragment(i: Out) -> @location(0) vec4f {
     if r < .18 { k = mix(1., .55, r / .18); } else if r < .5 { k = mix(.55, .12, (r - .18) / .32); } else if r < 1. { k = mix(.12, 0., (r - .5) * 2.); }
     return vec4f(c * k * a, 0.);
 }
+@if(LIGHTS) {
+    let k = sst(1., 0., r);
+    return vec4f(c * (k * k * .55 + sst(.35, .1, r) * 1.6) * a, 0.);
+}
+@if(FIRE) {
+    let n = vn(vec2f(u.x * 1.7 + i.s.x * 3., u.y * 2.2 - W.time * 2.6 + i.s.x));
+    let w = (1. - u.y) * (.55 + .5 * n) + .06;
+    let k = sst(w, w * .35, abs(u.x)) * sst(1., .55, u.y + n * .35);
+    return vec4f(mix(vec3f(1.5, .34, .05), vec3f(1.7, 1.1, .38), sst(.75, .1, u.y + abs(u.x) * .6)) * mix(1., 1.5, W.night), k * .92);
+}
+@if(CRANES)
+    return vec4f(air(c, i.world), 1.);
 @if(BLOB) {
     let k = abs(u);
     return vec4f(c, a * (1. - sst(.55, 1., k.x)) * (1. - sst(.45, 1., k.y)));
