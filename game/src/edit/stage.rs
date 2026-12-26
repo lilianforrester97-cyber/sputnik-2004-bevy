@@ -84,7 +84,7 @@ pub fn mirror(
     all: Query<(Entity, &Spot)>,
     mut bodies: Query<(&mut Transform, &mut Visibility), Without<Eye>>,
     (mut portraits, mut land, mut convoy, mut wild): (ResMut<Portraits>, ResMut<Land>, ResMut<Convoy>, ResMut<Wild>),
-    (mut lamps, mut refill, mut sights, mut big): (ResMut<Lamps>, ResMut<Refill>, ResMut<Sights>, ResMut<Big>),
+    (mut lamps, mut refill, mut sights, mut big, wires): (ResMut<Lamps>, ResMut<Refill>, ResMut<Sights>, ResMut<Big>, Res<crate::far::Wires>),
 ) {
     let stage = &mut *stage;
     if stage.spots.is_empty() && *mode == Mode::Edit {
@@ -161,6 +161,9 @@ pub fn mirror(
     }
     if redo.contains(&Tag::Smoke) {
         refill.0.push((Layer::Smoke, lights(Tag::Smoke).into_iter().map(|[x, y, z, _]| [x, y, z, 1.0]).collect()));
+    }
+    if redo.contains(&Tag::Pole) {
+        _ = planter.meshes.insert(&wires.0, crate::far::lines(desk.goods.wires()));
     }
     if redo.contains(&Tag::Fire) {
         refill.0.push((Layer::Fire, lights(Tag::Fire)));

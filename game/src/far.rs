@@ -11,7 +11,7 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::{NoAutoAabb, NoFrustumCulling},
     light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology},
+    mesh::{Indices, MeshTag, PrimitiveTopology},
     prelude::*,
 };
 use serde::Deserialize;
@@ -65,6 +65,18 @@ pub fn wedge() -> Mesh {
     m
 }
 
+/// Провода деревни: сетка меняется, когда в редакторе двигают столб.
+#[derive(Resource)]
+pub struct Wires(pub Handle<Mesh>);
+
+/// Сетка из отрезков. Пустую рисовать нельзя, поэтому без столбов остаётся одна точка.
+pub fn lines(mut p: Vec<[f32; 3]>) -> Mesh {
+    if p.is_empty() {
+        p = vec![[0.0; 3]; 2];
+    }
+    Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD).with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, p)
+}
+
 #[derive(Component)]
 struct Glider(Vec3);
 #[derive(Component)]
@@ -74,10 +86,14 @@ struct Fish {
     t: f32,
 }
 
-fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut waters: ResMut<Assets<WaterLook>>, mut wires: ResMut<Assets<WireLook>>) {
+fn build(mut commands: Commands, editor: Res<crate::edit::Editor>, world: Res<Baked>, looks: Res<Looks>, mut meshes: ResMut<Assets<Mesh>>, mut waters: ResMut<Assets<WaterLook>>, mut wires: ResMut<Assets<WireLook>>) {
     let life = about(&world.assets);
     let still = (NoAutoAabb, NoFrustumCulling, NotShadowCaster);
     let wire = wires.add(WireLook { world: looks.world.clone() });
+    // метка 1: провода деревни вдали не тают, как в игре
+    let village = meshes.add(lines(editor.desk.goods.wires()));
+    commands.spawn((Mesh3d(village.clone()), MeshMaterial3d(wire.clone()), MeshTag::new(1), Transform::default(), still.clone()));
+    commands.insert_resource(Wires(village));
     let solid = MeshMaterial3d(looks.props[Form::Solid as usize].clone());
     if let Ok(file) = Glb::open(&world.assets.join("world/life.glb")) {
         for m in file.meshes() {
@@ -85,9 +101,7 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshe
             match m.name.as_str() {
                 "wires" | "cables" => {
                     let Some(p) = file.floats::<3>(q, "POSITION") else { continue };
-                    let mut mesh = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD);
-                    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, p);
-                    commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(wire.clone()), Transform::default(), still.clone()));
+                    commands.spawn((Mesh3d(meshes.add(lines(p))), MeshMaterial3d(wire.clone()), Transform::default(), still.clone()));
                 }
                 "brook" => {
                     let Some(mesh) = file.mesh(q, &[POS, ("_AF", AF)]) else { continue };

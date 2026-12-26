@@ -319,7 +319,7 @@ pub struct Thing {
     pub y: Option<f64>,
     /// Радиус круга, сила лампы, поворот столба; у отрезка 1, если это отбойник.
     pub r: f64,
-    /// Твёрдое; у места: дом у дороги, а не имя; лампа, дым и костёр: горит.
+    /// Твёрдое; у места: дом у дороги, а не имя; лампа, дым и костёр: горит; столб: бетонный.
     pub hard: bool,
     /// Чьё: номер предмета в расстановке.
     pub own: Option<u32>,
@@ -403,6 +403,7 @@ impl Goods {
                 let hard = match tag {
                     Tag::Place => gate.is_some(),
                     Tag::Lamp | Tag::Smoke | Tag::Fire => yes("on", true),
+                    Tag::Pole => yes("conc", false),
                     _ => yes("hard", false),
                 };
                 all.push(Thing { tag, p, y: v.get("y").and_then(Value::as_f64), r, hard, own: None, off: v.is_null(), from: Some(i) });
@@ -463,6 +464,35 @@ impl Goods {
     /// Что горит: место и сила.
     pub fn lights(&self, tag: Tag) -> impl Iterator<Item = [f32; 4]> + '_ {
         self.all.iter().filter(move |t| t.tag == tag && !t.off && t.hard).map(|t| [t.p[0], t.y.unwrap_or(0.0), t.p[1], t.r].map(|v| v as f32))
+    }
+    /// Провода между соседними столбами: концы отрезков парами. Там, где столба нет или до него дальше 60 м, ряд обрывается.
+    pub fn wires(&self) -> Vec<[f32; 3]> {
+        // где висят провода на деревянном и на бетонном столбе
+        const HOOKS: [[[f64; 3]; 3]; 2] = [[[-0.84, 8.04, 0.235], [0.3, 8.04, 0.235], [0.84, 8.04, 0.235]], [[-0.86, 8.5, 0.0], [0.0, 8.86, 0.0], [0.86, 8.5, 0.0]]];
+        const PARTS: u32 = 12;
+        let poles: Vec<&Thing> = self.all.iter().filter(|t| t.tag == Tag::Pole).collect();
+        let hook = |t: &Thing, i: usize| {
+            let ([x, y, z], (s, c)) = (HOOKS[usize::from(t.hard)][i], t.r.sin_cos());
+            [t.p[0] + x * c + z * s, t.y.unwrap_or(0.0) + y, t.p[1] - x * s + z * c]
+        };
+        let mut out = Vec::new();
+        for q in poles.windows(2) {
+            let (a, b) = (q[0], q[1]);
+            let d = (b.p[0] - a.p[0]).hypot(b.p[1] - a.p[1]);
+            if a.off || b.off || d > 60.0 {
+                continue;
+            }
+            for i in 0..3 {
+                let (a, b) = (hook(a, i), hook(b, i));
+                let at = |k: u32| {
+                    let t = f64::from(k) / f64::from(PARTS);
+                    let sag = 0.022 * d * 4.0 * t * (1.0 - t);
+                    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag, a[2] + (b[2] - a[2]) * t].map(|v| v as f32)
+                };
+                out.extend((0..PARTS).flat_map(|k| [at(k), at(k + 1)]));
+            }
+        }
+        out
     }
     /// Свой круг дерева или предмета стоит ровно в его середине.
     pub fn core(&self, x: f64, z: f64) -> Option<usize> {

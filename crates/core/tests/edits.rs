@@ -243,3 +243,16 @@ fn every_place_is_found() {
     println!("у границы сантиметра {close}, нашлось {}, пропало {}", laid.found, laid.lost);
     assert_eq!((laid.found, laid.lost, w.layout.len()), (close, 0, n - close));
 }
+
+/// Провода деревни: число точек, выборка и сумма из buildWires() браузерной игры на той же карте.
+#[test]
+fn village_wires() {
+    let about: Value = serde_json::from_slice(&fs::read(assets().join("world/world.json")).unwrap()).unwrap();
+    let ours = Goods::read(&about).wires();
+    assert_eq!(ours.len(), 6768);
+    for (i, p) in [(0, [-1727.3247f32, 38.6193, 193.6406]), (25, [-1729.946, 38.8793, 191.594]), (1000, [-1484.0879, 30.4859, -160.9281]), (6767, [-554.4653, 108.5171, -825.7164])] {
+        assert!(ours[i].iter().zip(p).all(|(a, b)| (a - b).abs() < 3e-4), "{i}: {:?}, в игре {p:?}", ours[i]);
+    }
+    let sum: f64 = ours.iter().flatten().map(|v| f64::from(*v)).sum();
+    assert!((sum + 5_055_600.06).abs() < 1.0, "сумма {sum}");
+}
