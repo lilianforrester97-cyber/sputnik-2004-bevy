@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "game"]
+
+[workspace.package]
+# Bevy 0.20.1 требует Rust 1.97.1 или новее
+edition = "2024"
+
+[workspace.dependencies]
+# Только то, что нужно просмотрщику. Для меню и приборов (этап 8) добавить "ui".
+bevy = { version = "=0.20.1", default-features = false, features = ["std", "async_executor", "bevy_log", "bevy_winit", "multi_threaded", "x11", "reflect_auto_register", "bevy_pbr", "bevy_gltf", "bevy_world_serialization", "png", "ktx2", "zstd_rust", "tonemapping_luts", "smaa_luts", "free_camera"] }
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: без него эталон читается с ошибкой в последнем знаке, и точная сверка невозможна
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sputnik_core = { path = "crates/core" }
+
+# Свой код собираем быстро, но не совсем без оптимизации; библиотеки один раз и полностью.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+[profile.release]
+lto = "thin"
+codegen-units = 4
+# Сборка на серверах GitHub: скорость почти как у release, а собирается заметно быстрее.
+[profile.play]
+inherits = "release"
+lto = false
+codegen-units = 16
