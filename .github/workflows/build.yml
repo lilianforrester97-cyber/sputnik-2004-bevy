@@ -51,7 +51,10 @@ jobs:
       - name: Сверка с браузерной игрой
         if: ${{ !cancelled() }}
         run: cargo test --profile play -p sputnik_core -p sputnik_mixer -p sputnik_draw -- --nocapture 2>&1 | tee shots/tests.txt
+      # с пометкой [замер] в правке проверяется только замер скорости
       - name: Кадры
+        env:
+          ONLY: ${{ contains(github.event.head_commit.message, '[замер]') && 'замер' || '' }}
         run: bash tools/shots.sh 2>&1 | tee shots/shots.txt
       - name: Отчёт в ветку ci
         if: ${{ !cancelled() }}

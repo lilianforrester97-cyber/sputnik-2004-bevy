@@ -12,6 +12,7 @@ timeout 400 target/play/sputnik --size 320x180 --radius 200 --novsync --play --p
 echo "== замер: код $?, $(( $(date +%s) - start )) с, ошибок $(grep -c ERROR shots/zamer.log)"
 grep -aE 'ERROR|panicked|замер' shots/zamer.log | cut -c1-300 | tail -n 14
 cp target/play/zamer.txt shots/ || fail=1
+[ -n "${ONLY:-}" ] && exit $fail
 while read -r name args; do
   [ -z "$name" ] && continue
   start=$(date +%s)

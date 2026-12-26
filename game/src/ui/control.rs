@@ -538,7 +538,8 @@ pub fn control(mut commands: Commands, mut g: Game, mut hands: Hands, time: Res<
         Screen::Drive => {
             hold.held = true;
             driving(&mut g, &hit, &button);
-            if lost && *g.mode == Mode::Drive && !g.ui.still {
+            // замер идёт и без внимания к окну
+            if lost && *g.mode == Mode::Drive && !g.ui.still && !std::env::args().any(|a| a == "--probe") {
                 g.pause();
             }
         }
