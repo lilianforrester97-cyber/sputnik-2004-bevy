@@ -1,5 +1,6 @@
 //! Ядро игры без Bevy: числа, карта, физика. Собирается за секунды и сверяется с эталоном из браузерной версии.
 pub mod data;
+pub mod editor;
 pub mod edits;
 pub mod fauna;
 pub mod fleet;
