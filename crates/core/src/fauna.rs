@@ -137,6 +137,10 @@ pub struct Animal {
     pub far: f64,
 }
 impl Animal {
+    /// Номер стада.
+    pub fn herd(&self) -> usize {
+        self.herd
+    }
     pub fn seen(&self) -> bool {
         self.far <= NEAR[2]
     }
@@ -181,27 +185,48 @@ fn open(map: &Map, col: &Colliders, x: f64, z: f64) -> bool {
     map.road(x, z, None, None).is_none_or(|r| r.e >= 4.0) && col.at(x, z).all(|o| o.gap(x, z) >= if matches!(o, crate::vehicle::Solid::Post { .. }) { 0.8 } else { 1.1 })
 }
 
+/// Стадо рождается вокруг своего места. key: от чего зависит, как встанут.
+fn birth(all: &mut Vec<Animal>, herd: usize, h: &Herd, key: &str, map: &Map, col: &Colliders) {
+    let Some(kind) = KINDS.iter().position(|k| k.id == h.id) else { return };
+    let root = Rand::new("fauna");
+    for i in 0..h.n {
+        let mut r = root.sub(&format!("{key}/{i}"));
+        let (mut x, mut z) = (h.x, h.z);
+        for _ in 0..14 {
+            let (a, d) = (r.f(0.0, TAU), r.next().sqrt() * h.r);
+            let (u, v) = (h.x + a.cos() * d, h.z + a.sin() * d);
+            if open(map, col, u, v) && !all.iter().any(|o| (o.x - u).hypot(o.z - v) < 2.6) {
+                (x, z) = (u, v);
+                break;
+            }
+        }
+        let (a, s, ph, t) = (r.f(0.0, TAU), r.f(0.93, 1.05), r.next(), r.f(1.0, 16.0));
+        all.push(Animal { kind, look: KINDS[kind].look(i), herd, x, z, a, s, ph, t, fear: 0.0, go: false, tx: x, tz: z, pose: 0, rand: r, far: f64::INFINITY });
+    }
+}
+
 impl Fauna {
+    /// Редактор: стадо `i` заново, `n` голов; ноль значит, что его убрали.
+    pub fn heads(&mut self, i: usize, n: usize, map: &Map, col: &Colliders) {
+        self.all.retain(|o| o.herd != i);
+        self.herds[i].n = n;
+        let key = format!("e{i}/{}", self.all.len());
+        birth(&mut self.all, i, &self.herds[i], &key, map, col);
+    }
+    /// Редактор: стадо переезжает целиком.
+    pub fn carry(&mut self, i: usize, x: f64, z: f64) {
+        let h = &mut self.herds[i];
+        let (dx, dz) = (x - h.x, z - h.z);
+        (h.x, h.z) = (x, z);
+        for o in self.all.iter_mut().filter(|o| o.herd == i) {
+            (o.x, o.z, o.tx, o.tz) = (o.x + dx, o.z + dz, o.tx + dx, o.tz + dz);
+        }
+    }
     /// Звать до того, как встанут машины: в игре звери рождаются раньше.
     pub fn new(data: Herds, map: &Map, col: &Colliders) -> Fauna {
-        let root = Rand::new("fauna");
         let mut all: Vec<Animal> = Vec::new();
         for (hi, h) in data.herds.iter().enumerate() {
-            let Some(kind) = KINDS.iter().position(|k| k.id == h.id) else { continue };
-            for i in 0..h.n {
-                let mut r = root.sub(&format!("{hi}/{i}"));
-                let (mut x, mut z) = (h.x, h.z);
-                for _ in 0..14 {
-                    let (a, d) = (r.f(0.0, TAU), r.next().sqrt() * h.r);
-                    let (u, v) = (h.x + a.cos() * d, h.z + a.sin() * d);
-                    if open(map, col, u, v) && !all.iter().any(|o| (o.x - u).hypot(o.z - v) < 2.6) {
-                        (x, z) = (u, v);
-                        break;
-                    }
-                }
-                let (a, s, ph, t) = (r.f(0.0, TAU), r.f(0.93, 1.05), r.next(), r.f(1.0, 16.0));
-                all.push(Animal { kind, look: KINDS[kind].look(i), herd: hi, x, z, a, s, ph, t, fear: 0.0, go: false, tx: x, tz: z, pose: 0, rand: r, far: f64::INFINITY });
-            }
+            birth(&mut all, hi, h, &hi.to_string(), map, col);
         }
         let birds = data.birds.iter().enumerate().map(|(i, b)| Bird { nest: *b, a: i as f64 * 1.7, ph: 0.0, dir: if i % 2 == 1 { 1.0 } else { -1.0 } }).collect();
         Fauna { herds: data.herds, all, birds }

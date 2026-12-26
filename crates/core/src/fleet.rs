@@ -112,6 +112,11 @@ pub fn level(map: &Map, p: &Passport, x: f64, z: f64, yaw: f64) -> Level {
     Level { p: v3(x, y, z), q: Quat::basis(ff, up, rr), f: ff, r: rr, up, twist: (q[0].y + q[3].y - q[1].y - q[2].y).abs(), tilt: 1.0 - up.y }
 }
 
+/// Круги столкновений стоящей машины.
+fn rings<'a>(p: &'a Passport, at: &'a Level) -> impl Iterator<Item = Solid> + 'a {
+    p.circles.iter().map(|c| Solid::Post { x: at.p.x + at.f.x * c + at.r.x * p.cz, z: at.p.z + at.f.z * c + at.r.z * p.cz, r: p.radius, y: Some(at.p.y + 0.6) })
+}
+
 /// Стоящая машина.
 #[derive(Clone, Debug)]
 pub struct Parked {
@@ -187,10 +192,16 @@ impl Fleet {
         let at = level(map, &pass, x, z, yaw);
         let round = |v: f64| (v + 0.5).floor() as i64;
         let dirt = stage(&pass, 1.0, 0.0, &mut Rand::new(format!("dirt{id}{}/{}", round(x), round(z))));
-        let rings = pass.circles.iter().map(|c| col.add(Solid::Post { x: at.p.x + at.f.x * c + at.r.x * pass.cz, z: at.p.z + at.f.z * c + at.r.z * pass.cz, r: pass.radius, y: Some(at.p.y + 0.6) })).collect();
+        let rings = rings(&pass, &at).map(|o| col.add(o)).collect();
         let key = self.key();
         self.parked.push(Parked { key, pass, yaw, paint, opt, at, dirt, rings });
         self.parked.last_mut()
+    }
+    /// Переставить стоящую машину в редакторе карты.
+    pub fn shift(&mut self, map: &Map, col: &mut Colliders, i: usize, x: f64, z: f64, yaw: f64) {
+        let o = &mut self.parked[i];
+        (o.yaw, o.at) = (yaw, level(map, &o.pass, x, z, yaw));
+        o.rings.iter().zip(rings(&o.pass, &o.at)).for_each(|(id, r)| col.set(*id, Some(r)));
     }
     /// Убрать стоящую машину: теперь на ней едут.
     pub fn lift(&mut self, col: &mut Colliders, i: usize) -> Parked {

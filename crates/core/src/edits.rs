@@ -10,6 +10,7 @@ use crate::{
     lawn::Bans,
     map::Map,
     models::{Bounds, Model, Models},
+    vehicle::Solid,
 };
 use serde_json::{Map as Object, Value, json};
 use std::{
@@ -316,9 +317,9 @@ pub struct Thing {
     /// x, z; дальше второй конец отрезка или направление дороги у дома.
     pub p: [f64; 4],
     pub y: Option<f64>,
-    /// Радиус круга, сила лампы, поворот столба.
+    /// Радиус круга, сила лампы, поворот столба; у отрезка 1, если это отбойник.
     pub r: f64,
-    /// Твёрдое; у места: дом у дороги, а не имя.
+    /// Твёрдое; у места: дом у дороги, а не имя; лампа, дым и костёр: горит.
     pub hard: bool,
     /// Чьё: номер предмета в расстановке.
     pub own: Option<u32>,
@@ -395,9 +396,15 @@ impl Goods {
                 let r = match tag {
                     Tag::Circle => n("r").unwrap_or(0.0),
                     Tag::Pole => n("ry").unwrap_or(0.0),
+                    Tag::Seg => f64::from(u8::from(v.get("rail").is_some_and(|q| !matches!(q, Value::Null | Value::Bool(false))))),
                     _ => n("k").unwrap_or(1.0),
                 };
-                let hard = gate.is_some() || (tag != Tag::Place && v.get("hard").and_then(Value::as_bool).unwrap_or(false));
+                let yes = |k: &str, or: bool| v.get(k).and_then(Value::as_bool).unwrap_or(or);
+                let hard = match tag {
+                    Tag::Place => gate.is_some(),
+                    Tag::Lamp | Tag::Smoke | Tag::Fire => yes("on", true),
+                    _ => yes("hard", false),
+                };
                 all.push(Thing { tag, p, y: v.get("y").and_then(Value::as_f64), r, hard, own: None, off: v.is_null(), from: Some(i) });
             }
         }
@@ -442,6 +449,20 @@ impl Goods {
     /// Препятствия в том порядке, в каком их читает `Colliders`: сначала круги, потом отрезки.
     pub fn solids(&self) -> impl Iterator<Item = usize> + '_ {
         [Tag::Circle, Tag::Seg].into_iter().flat_map(move |tag| (0..self.all.len()).filter(move |i| self.all[*i].tag == tag && !self.all[*i].off))
+    }
+    /// Препятствие для физики; `None`, если вещь убрана или это не препятствие.
+    pub fn block(&self, i: usize) -> Option<Solid> {
+        let t = self.all[i];
+        match t.tag {
+            _ if t.off => None,
+            Tag::Circle => Some(Solid::Post { x: t.p[0], z: t.p[1], r: t.r, y: t.y }),
+            Tag::Seg => Some(Solid::Line { a: [t.p[0], t.p[1]], b: [t.p[2], t.p[3]], rail: (t.r > 0.0).then_some(1.0) }),
+            _ => None,
+        }
+    }
+    /// Что горит: место и сила.
+    pub fn lights(&self, tag: Tag) -> impl Iterator<Item = [f32; 4]> + '_ {
+        self.all.iter().filter(move |t| t.tag == tag && !t.off && t.hard).map(|t| [t.p[0], t.y.unwrap_or(0.0), t.p[1], t.r].map(|v| v as f32))
     }
     /// Свой круг дерева или предмета стоит ровно в его середине.
     pub fn core(&self, x: f64, z: f64) -> Option<usize> {
@@ -586,11 +607,11 @@ impl Goods {
                 }
                 Shape::Line { a, b, hard } => {
                     let (a, b) = (t.p(a[0], a[1]), t.p(b[0], b[1]));
-                    new(Tag::Seg, [a[0], a[1], b[0], b[1]], None, 1.0, hard)
+                    new(Tag::Seg, [a[0], a[1], b[0], b[1]], None, 0.0, hard)
                 }
                 Shape::Light { tag, at, k } => {
                     let [x, z] = t.p(at[0], at[2]);
-                    new(tag, [x, z, 0.0, 0.0], Some(t.y(at[1])), k, false)
+                    new(tag, [x, z, 0.0, 0.0], Some(t.y(at[1])), k, true)
                 }
             };
             self.fresh.insert(self.all.len());
