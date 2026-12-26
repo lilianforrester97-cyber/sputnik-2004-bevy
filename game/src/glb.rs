@@ -27,6 +27,60 @@ pub const AU: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAu", 770_20
 pub const ATX: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAtx", 770_204_008, VertexFormat::Float32x3);
 pub const ATY: MeshVertexAttribute = MeshVertexAttribute::new("SputnikAty", 770_204_009, VertexFormat::Float32x3);
 
+/// Место вершины предмета: xyz в долях масштаба, w масштаб в восьмых долях метра. Встроенное сжатие Bevy 0.20.1
+/// хранит коробку отдельно и теряет её при выгрузке сетки на видеокарту (`take_gpu_data` считает её заново по сжатым числам).
+pub const POS16: MeshVertexAttribute = MeshVertexAttribute::new("SputnikPosition", 770_204_010, VertexFormat::Snorm16x4);
+
+/// Сжать места вершин: у дерева в 25 м шаг меньше миллиметра.
+pub fn squeeze(m: &mut Mesh) {
+    let Some(V::Float32x3(p)) = m.remove_attribute(Mesh::ATTRIBUTE_POSITION) else {
+        error!("у сетки нет мест вершин");
+        return;
+    };
+    let far = p.iter().flatten().fold(0.0f32, |a, v| a.max(v.abs()));
+    let k = (far * 8.0).ceil().clamp(1.0, 32767.0);
+    let to = 32767.0 * 8.0 / k;
+    m.insert_attribute(POS16, V::Snorm16x4(p.into_iter().map(|[x, y, z]| [(x * to).round() as i16, (y * to).round() as i16, (z * to).round() as i16, k as i16]).collect()));
+}
+
+/// Разрезать сетку на куски по клеткам карты: у каждого своё начало координат, поэтому сжатие остаётся точным, а невидимые куски отсекаются.
+pub fn split(m: &Mesh, cell: f32) -> Vec<(Vec3, Mesh, Aabb)> {
+    let (Some(V::Float32x3(p)), Some(index)) = (m.attribute(Mesh::ATTRIBUTE_POSITION), m.indices()) else { return Vec::new() };
+    let index: Vec<u32> = index.iter().map(|i| i as u32).collect();
+    let mut cells: std::collections::BTreeMap<(i32, i32), Vec<u32>> = Default::default();
+    for t in index.chunks_exact(3) {
+        let c: Vec3 = t.iter().map(|i| Vec3::from_array(p[*i as usize])).sum::<Vec3>() / 3.0;
+        cells.entry(((c.x / cell).floor() as i32, (c.z / cell).floor() as i32)).or_default().extend(t);
+    }
+    let part = |t: Vec<u32>| {
+        let mut new: HashMap<u32, u32> = HashMap::new();
+        let mut keep: Vec<usize> = Vec::new();
+        let mut i = Vec::with_capacity(t.len());
+        for v in t {
+            i.push(*new.entry(v).or_insert_with(|| {
+                keep.push(v as usize);
+                keep.len() as u32 - 1
+            }));
+        }
+        let b = bounds(&keep.iter().map(|k| p[*k]).collect::<Vec<_>>(), 0.0);
+        let c = Vec3::from(b.center).round();
+        let mut o = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+        for (a, v) in m.attributes() {
+            let place = a.id == Mesh::ATTRIBUTE_POSITION.id;
+            let v = match v {
+                V::Float32x3(v) => V::Float32x3(keep.iter().map(|k| if place { (Vec3::from_array(v[*k]) - c).to_array() } else { v[*k] }).collect()),
+                V::Unorm8x4(v) => V::Unorm8x4(keep.iter().map(|k| v[*k]).collect()),
+                V::Sint16x2(v) => V::Sint16x2(keep.iter().map(|k| v[*k]).collect()),
+                _ => continue,
+            };
+            o.insert_attribute(*a, v);
+        }
+        o.insert_indices(short(i, keep.len()));
+        (c, o, Aabb { center: (Vec3::from(b.center) - c).into(), half_extents: b.half_extents })
+    };
+    cells.into_values().map(part).collect()
+}
+
 #[derive(Deserialize)]
 struct Accessor {
     #[serde(rename = "bufferView")]

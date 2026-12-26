@@ -119,7 +119,7 @@ impl Material for PropLook {
             Form::Far => &["MELT_FAR", "FAR_FORM"],
             Form::FarSolid => &["FAR_FORM"],
         };
-        shape(d, layout, &[Mesh::ATTRIBUTE_POSITION, glb::COLOR8, glb::AX, glb::AU], defs, None)
+        shape(d, layout, &[glb::POS16, glb::COLOR8, glb::AX, glb::AU], defs, None)
     }
 }
 

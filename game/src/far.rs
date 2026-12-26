@@ -2,10 +2,10 @@
 use crate::{
     Baked,
     camera::{Eye, Shoot},
-    glb::{self, AF, Glb},
+    glb::{AF, Glb, squeeze},
     light::Skies,
     look::{Form, Looks, Water, WaterLook, WireLook},
-    props::{POS, PROP, squeeze, tag},
+    props::{POS, PROP, tag},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -113,7 +113,6 @@ fn build(mut commands: Commands, world: Res<Baked>, looks: Res<Looks>, mut meshe
         && let Some(mut mesh) = file.mesh(&m.primitives[0], &PROP)
     {
         squeeze(&mut mesh);
-        let _ = glb::bounds;
         commands.spawn((Glider(Vec3::from_array(life.glider)), Mesh3d(meshes.add(mesh)), solid, tag(1.0), Transform::default(), Visibility::Hidden, still));
     }
 }

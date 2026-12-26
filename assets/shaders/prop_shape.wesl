@@ -1,11 +1,10 @@
 // lib: вершина предмета. Одна функция для кадра, глубины и теней, иначе по кронам пойдёт рябь.
 import super::world::{W, sst};
 import bevy_pbr::render::mesh_functions;
-import bevy_render::utils::decompress_vertex_position;
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,
-    // место сжато в 16 бит на ось внутри коробки модели
+    // место в 16 бит на ось; в w масштаб модели, шаг 1/8 м
     @location(0) position: vec4f,
     // линейный цвет
     @location(1) color: vec4f,
@@ -23,9 +22,8 @@ struct Placed {
 
 fn place(v: Vertex) -> Placed {
     let M = mesh_functions::get_world_from_local(v.instance_index);
-    let box = mesh_functions::get_metadata(v.instance_index);
     var o: Placed;
-    o.local = decompress_vertex_position(v.position, box.aabb_center, box.aabb_half_extents);
+    o.local = v.position.xyz * (round(v.position.w * 32767.) / 8.);
     o.world = (M * vec4f(o.local, 1.)).xyz;
     o.org = M[3].xyz;
     o.tint = f32(mesh_functions::get_tag(v.instance_index) & 0xffffu) / 65535. + .5;

@@ -1,7 +1,7 @@
 //! Рельеф, дороги, вода, даль и 60 тысяч предметов. Сетки читаются на всех ядрах, дальше всё отбирает и рисует видеокарта.
 use crate::{
     Baked,
-    glb::{self, AE, AF, AN, AR, AS, ATX, ATY, AU, AX, COLOR8, Glb},
+    glb::{self, AE, AF, AN, AR, AS, ATX, ATY, AU, AX, COLOR8, Glb, split, squeeze},
     light::{CARD, MID},
     look::{DecalLook, Form, GroundLook, Looks, PropLook, RoadLook, SignLook, Water, WaterLook, load},
 };
@@ -115,17 +115,21 @@ fn land(
                     continue;
                 }
             };
-            let Some(mut mesh) = file.mesh(q, want) else {
+            let Some(mesh) = file.mesh(q, want) else {
                 error!("у сетки {} нет нужных данных", m.name);
                 continue;
             };
             if matches!(name, "bridges" | "far") {
-                squeeze(&mut mesh);
+                for (at, mut part, aabb) in split(&mesh, 256.0) {
+                    squeeze(&mut part);
+                    let mut e = commands.spawn((Mesh3d(meshes.add(part)), MeshMaterial3d(looks.props[Form::Solid as usize].clone()), tag(1.0), Transform::from_translation(at), aabb, NoAutoAabb, NoCpuCulling));
+                    if name == "far" {
+                        e.insert(NotShadowCaster);
+                    }
+                }
+                continue;
             }
-            let mut e = commands.spawn((Mesh3d(meshes.add(mesh)), Transform::default(), glb::bounds(&points, 0.2), NoAutoAabb, NoCpuCulling));
-            if name != "bridges" {
-                e.insert(NotShadowCaster);
-            }
+            let mut e = commands.spawn((Mesh3d(meshes.add(mesh)), Transform::default(), glb::bounds(&points, 0.2), NoAutoAabb, NoCpuCulling, NotShadowCaster));
             match name {
                 "tile" => e.insert(MeshMaterial3d(turf.clone())),
                 "asphalt" => e.insert(MeshMaterial3d(paved.clone())),
@@ -133,7 +137,7 @@ fn land(
                 "river" => e.insert(MeshMaterial3d(river.clone())),
                 "lake" => e.insert(MeshMaterial3d(lake.clone())),
                 "falls" => e.insert(MeshMaterial3d(falls.clone())),
-                "decal" => {
+                _ => {
                     let get = |k: &str| file.node(i).and_then(|n| n.extras.get(k)).cloned().unwrap_or_default();
                     let texture = get("texture").as_str().unwrap_or("crack0").to_string();
                     let depth = Vec4::new(get("parallax").as_f64().unwrap_or(0.0) as f32, 0.0, 0.0, 0.0);
@@ -141,16 +145,8 @@ fn land(
                     // дальность до середины сетки: сами сетки мира лежат в нуле карты
                     e.insert((MeshMaterial3d(look), VisibilityRange { use_aabb: true, ..VisibilityRange::abrupt(0.0, 179.0) }))
                 }
-                _ => e.insert((MeshMaterial3d(looks.props[Form::Solid as usize].clone()), tag(1.0))),
             };
         }
-    }
-}
-
-/// Место вершины в 16 бит на ось: у модели в 20 м это треть миллиметра.
-pub fn squeeze(m: &mut Mesh) {
-    if let Err(e) = m.compress_positions() {
-        error!("вершины не сжались: {e}");
     }
 }
 
