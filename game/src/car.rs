@@ -87,7 +87,8 @@ pub struct Panel {
     right: bool,
     hazard: bool,
     clock: f32,
-    wipers: u8,
+    /// 0 выключены, 1, 2 быстрые
+    pub wipers: u8,
     auto_wipers: bool,
     wa: f32,
     /// ход дворников 0..1
@@ -96,6 +97,12 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Panel { lights: 0, auto_lights: true, left: false, right: false, hazard: false, clock: 0.0, wipers: 0, auto_wipers: true, wa: 0.0, wt: 0.0 }
+    }
+}
+impl Panel {
+    /// Горит ли сейчас лампа поворотника.
+    pub fn blink(&self) -> bool {
+        (self.left || self.right || self.hazard) && self.clock % 0.72 < 0.38
     }
 }
 
@@ -370,7 +377,7 @@ fn shine(player: Res<Player>, controls: Res<Controls>, panel: Res<Panel>, skies:
     lamps.press = vec![[f.x as f32, f.z as f32, 1.0, 0.0]];
 
     let on = panel.lights > 0;
-    let blink = (panel.left || panel.right || panel.hazard) && panel.clock % 0.72 < 0.38;
+    let blink = panel.blink();
     let c = |r: f32, g: f32, b: f32, k: f32| [r * k, g * k, b * k, 0.0];
     let yes = |b: bool, k: f32| if b { k } else { 0.0 };
     let set: [[f32; 4]; SEVEN] = [
