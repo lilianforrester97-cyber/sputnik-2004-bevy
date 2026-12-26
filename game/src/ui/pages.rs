@@ -70,7 +70,7 @@ const KEYS: Keys = [
             ("U", "продвинутая графика"),
             ("O", "дальняя трава и размытие"),
             ("J", "деревья: основные, самые лёгкие, полные"),
-            ("K", "трава: обычная, густая, травинками"),
+            ("K", "трава: обычная, густая"),
             ("Y", "гараж"),
         ],
     ),
@@ -311,7 +311,7 @@ pub fn build(mut commands: Commands, fonts: Res<Fonts>, land: Res<Land>) {
     s.yes_no(set, "Приборы и карта", Choice::Hud);
     s.yes_no(set, "Продвинутая графика", Choice::Adv);
     s.radio(set, "Деревья", true, Trees::ALL.iter().map(|q| (q.label(), Act::Set(Choice::Trees(*q)))));
-    s.radio(set, "Трава", true, Grass::ALL.iter().map(|q| (q.label(), Act::Set(Choice::Grass(*q)))));
+    s.radio(set, "Трава", true, Grass::ALL.iter().filter(|q| **q != Grass::Full).map(|q| (q.label(), Act::Set(Choice::Grass(*q)))));
     s.yes_no(set, "Трава до 200 метров, даль размыта", Choice::Vista);
     s.slider(set, "Сила размытия", Knob::Blur);
     s.yes_no(set, "Кадры в секунду", Choice::Fps);

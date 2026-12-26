@@ -324,7 +324,7 @@ impl Game<'_> {
             Choice::Fps(v) => s.fps = v,
         }
         match c {
-            Choice::Quality(_) => self.say("Густота леса и травы сменится при следующем запуске"),
+            Choice::Quality(v) => self.say(format!("Графика: {}", v.label().to_lowercase())),
             Choice::Adv(v) => self.say(format!("Продвинутая графика: {}", if v { "включена" } else { "выключена" })),
             Choice::Trees(v) => self.say(match v {
                 Trees::Full => "Деревья: полные",
@@ -621,8 +621,8 @@ fn driving(g: &mut Game, hit: &impl Fn(KeyCode) -> bool, button: &impl Fn(Gamepa
     if hit(KeyCode::KeyK) {
         g.set(Choice::Grass(match g.settings.grass {
             Grass::Cards => Grass::Dense,
-            Grass::Dense => Grass::Full,
-            Grass::Full => Grass::Cards,
+            // травинки по одной ещё не перенесены
+            Grass::Dense | Grass::Full => Grass::Cards,
         }));
     }
     if hit(KeyCode::Escape) || button(GamepadButton::Start) {

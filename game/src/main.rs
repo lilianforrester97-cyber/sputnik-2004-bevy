@@ -17,6 +17,7 @@ mod light;
 mod link;
 mod look;
 mod post;
+mod probe;
 mod props;
 mod ui;
 
@@ -111,7 +112,7 @@ fn main() {
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
     .add_plugins((props::PropsPlugin, cards::CardsPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin, ui::UiPlugin))
     .insert_resource(ClearColor(Color::BLACK))
-    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin, link::LinkPlugin))
+    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin, link::LinkPlugin, probe::ProbePlugin))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)
     .insert_resource(land)
@@ -119,6 +120,10 @@ fn main() {
     .init_resource::<Mode>()
     .add_systems(Startup, stage)
     .add_systems(Update, speed);
+    // время каждого прохода видеокарты нужно только замеру
+    if std::env::args().any(|a| a == "--probe" || a == "--novsync") {
+        app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
+    }
     if let Some(path) = option("--shot") {
         app.insert_resource(Shot { path, frames: 0, taken: false }).add_systems(Update, shoot);
     }

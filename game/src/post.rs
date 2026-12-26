@@ -4,6 +4,7 @@ use bevy::{
     core_pipeline::{Core3dSystems, FullscreenShader, schedule::Core3d},
     prelude::*,
     render::{
+        diagnostic::RecordDiagnostics,
         ExtractSchedule, MainWorld, Render, RenderApp, RenderStartup, RenderSystems,
         extract_component::{ExtractComponent, ExtractComponentPlugin},
         render_asset::RenderAssets,
@@ -213,6 +214,9 @@ fn draw(
     let z = depth.texture().create_view(&TextureViewDescriptor { aspect: TextureAspect::DepthOnly, ..default() });
     let write = target.post_process_write();
     let scene = write.source;
+    let watch = ctx.diagnostic_recorder();
+    let watch = watch.as_deref();
+    let span = watch.time_span(ctx.command_encoder(), "post");
     // незанятые места закрываются любой картинкой, в которую этот проход не пишет
     let mut pass = |label: &str, pipeline: &RenderPipeline, to: &TextureView, [src, add, shade, beams, soft_a, soft_b]: [&TextureView; 6]| {
         let group = device.create_bind_group(label, &layout, &BindGroupEntries::sequential((light.buffer.as_entire_binding(), &p.smp, src, add, &z, shade, beams, soft_a, soft_b)));
@@ -252,6 +256,7 @@ fn draw(
     }
     let (soft_a, soft_b) = soft.as_ref().map_or((scene, scene), |f| (&f[1], &f[3]));
     pass("post_end", end, write.destination, [scene, &u[0], &a1, &ray, soft_a, soft_b]);
+    span.end(ctx.command_encoder());
 }
 
 /// Что ставить на камеру, чтобы картинку доводила наша обработка, а не Bevy.
