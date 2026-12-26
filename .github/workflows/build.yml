@@ -22,7 +22,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends libasound2-dev libudev-dev libx11-dev libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 mesa-vulkan-drivers xvfb
           rustup update stable --no-self-update && rustup default stable && rustc --version
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -31,6 +32,14 @@ jobs:
           restore-keys: linux-
       - name: Сборка
         run: cargo build --profile play -p sputnik
+      # библиотеки сохраняются и тогда, когда в самой игре ошибка: их сборка занимает полчаса
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: linux-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
       - name: Сверка с браузерной игрой
         run: cargo test --profile play -p sputnik_core
       - name: Кадры
@@ -56,7 +65,8 @@ jobs:
             tools
       - name: Rust
         run: rustup update stable --no-self-update && rustup default stable && rustc --version
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -65,6 +75,14 @@ jobs:
           restore-keys: windows-
       - name: Сборка
         run: cargo build --profile play -p sputnik
+      # библиотеки сохраняются и тогда, когда в самой игре ошибка: их сборка занимает полчаса
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
       - name: Программа запускается
         run: |
           mkdir -p out && cp target/play/sputnik.exe out/
