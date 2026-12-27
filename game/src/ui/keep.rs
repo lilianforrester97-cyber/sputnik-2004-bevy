@@ -10,7 +10,7 @@ use crate::{
 use bevy::prelude::*;
 use sputnik_core::{
     fleet::Ride,
-    save::{self, Save},
+    save::{self, Quality, Save},
     sky::{Look, Weather},
 };
 use std::path::PathBuf;
@@ -35,6 +35,10 @@ pub fn restore(mut commands: Commands, land: Res<Land>, mut settings: ResMut<Set
     // снимки и проверочные заезды не зависят от того, что наиграно, и сами ничего не пишут
     let probe = ["--shot", "--drive", "--place"].iter().any(|k| option(k).is_some());
     let file = if probe { None } else { save::file() };
+    // снимкам качество задаёт ключ
+    if let Some(q) = option("--quality").and_then(|v| Quality::ALL.iter().find(|q| format!("{q:?}").eq_ignore_ascii_case(&v))) {
+        settings.quality = *q;
+    }
     let Some(path) = &file else {
         commands.insert_resource(Keep { file, save: Save::default(), wait: None });
         return;

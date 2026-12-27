@@ -5,6 +5,7 @@
 mod audio;
 mod blades;
 mod camera;
+mod canvas;
 mod car;
 mod cards;
 mod dome;
@@ -130,7 +131,7 @@ fn main() {
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
     .add_plugins((props::PropsPlugin, cards::CardsPlugin, blades::BladesPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin, ui::UiPlugin))
     .insert_resource(ClearColor(Color::BLACK))
-    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin, link::LinkPlugin, probe::ProbePlugin, edit::EditPlugin))
+    .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin, link::LinkPlugin, canvas::CanvasPlugin, probe::ProbePlugin, edit::EditPlugin))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(baked)
     .insert_resource(editor)
