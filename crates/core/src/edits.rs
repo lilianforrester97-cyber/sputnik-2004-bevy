@@ -1,15 +1,16 @@
 //! Правки карты из редактора: файл `karta.json` и наложение его на готовую карту. Перенос `game/src/edits.js`.
 //!
 //! Правки владельца из браузерной игры уже запечены в `assets/world` (tools/export/game.mjs зовёт `applyEdits`),
-//! поэтому здесь только новые, поверх них. Формат файла тот же. Поле `pad` хранится, но земля готовая и под него не меняется.
+//! поэтому здесь только новые, поверх них. Формат файла тот же. Ровная земля (`pad`) меняет карту и готовую сетку рельефа: см. relief.rs.
 use crate::{
     data::{Kind, Layout, Place},
     fauna::Herd,
     fleet::Stand,
     land::{shore, water_at},
     lawn::Bans,
-    map::Map,
+    map::{Map, Pad},
     models::{Bounds, Model, Models},
+    relief::Relief,
     vehicle::Solid,
 };
 use serde_json::{Map as Object, Value, json};
@@ -89,7 +90,8 @@ pub struct Edit {
     /// Другой вариант передвинутой или вариант добавленной.
     pub look: Option<Look>,
     pub cls: Option<String>,
-    pub pad: bool,
+    /// Ровная земля под моделью. Пусто: какая была; ложь: площадку владельца убрали.
+    pub pad: Option<bool>,
     pub col: Option<Vec<Shape>>,
 }
 
@@ -167,7 +169,7 @@ impl Edit {
             to: if del { None } else { Some(Spot::read(v.get("to")?)?) },
             look: if add { look(v) } else { v.get("as").and_then(look) },
             cls: v.get("cls").and_then(Value::as_str).map(String::from),
-            pad: on("pad"),
+            pad: v.get("pad").map(|_| on("pad")),
             col: match v.get("col") {
                 Some(Value::Array(a)) => Some(a.iter().map(Shape::read).collect::<Option<_>>()?),
                 _ => None,
@@ -199,8 +201,8 @@ impl Edit {
         if let Some(c) = &self.cls {
             put("cls", json!(c));
         }
-        if self.pad {
-            put("pad", json!(1));
+        if let Some(p) = self.pad {
+            put("pad", json!(u8::from(p)));
         }
         if let Some(c) = &self.col {
             put("col", c.iter().map(Shape::write).collect());
@@ -693,6 +695,8 @@ pub struct World {
     /// `world.json`
     pub about: Value,
     pub bans: Bans,
+    /// Предметы, которые двигал или ставил владелец: у них записана высота над опорой, и за новой землёй они идут сами.
+    pub fixed: HashSet<u32>,
 }
 
 pub struct Laid {
@@ -704,6 +708,18 @@ pub struct Laid {
     pub goods: Goods,
     /// Номер предмета в расстановке и его запись в `items`.
     pub from: HashMap<u32, usize>,
+    /// Что поменялось в сетке рельефа под ровной землёй.
+    pub relief: Relief,
+}
+
+/// Радиус ровной земли под моделью.
+fn pad_size(b: &Bounds, s: f64) -> f64 {
+    ((b.hi[0] - b.lo[0]).hypot(b.hi[2] - b.lo[2]) / 2.0 * s * 0.95).min(26.0)
+}
+/// Ровная земля, которую владелец сделал под этой моделью: номер в `pads`. Площадки самой карты сюда не попадают.
+pub fn pad_of(map: &Map, b: &Bounds, a: &Pose) -> Option<usize> {
+    let r = pad_size(b, a.s);
+    map.pads.iter().position(|p| p.f == Some(4.0) && p.w == 6.0 && (p.x - a.x).abs() < 2e-3 && (p.z - a.z).abs() < 2e-3 && (p.r - r).abs() < 2e-3)
 }
 
 /// Место с точностью до сантиметра: по нему правка находит свою модель.
@@ -714,6 +730,63 @@ pub fn cm(x: f64, z: f64) -> (i64, i64) {
 /// при пересчёте в f32 округляется то вверх, то вниз.
 fn cms(x: f64, z: f64) -> impl Iterator<Item = (i64, i64)> {
     [-1e-3, 1e-3].into_iter().flat_map(move |a| [-1e-3, 1e-3].map(|b| cm(x + a, z + b)))
+}
+
+/// Ровная земля. Площадки ложатся раньше, чем кто-нибудь спросит высоту, а предметы рядом меняют её как в игре:
+/// правленые владельцем идут за землёй, расставленные генератором остаются на прежней и только подгоняются к новой сетке.
+#[allow(clippy::too_many_arguments)]
+fn level(map: &mut Map, models: &Models, w: &World, e: &Karta, jobs: &[Job], obs: &mut [Ob], kinds: &[Kind], goods: &mut Goods) -> Relief {
+    let (mut gone, mut new) = (Vec::new(), Vec::new());
+    for Job { item, ob } in jobs {
+        let q = &e.items[*item];
+        let was = ob.as_ref().and_then(|(n, a, _)| Some((models.by_file(&kinds[obs[*n].kind].file)?, a)));
+        let own = was.and_then(|(m, a)| pad_of(map, &models.low(m)?, a));
+        let want = q.to.filter(|_| q.pad.unwrap_or(own.is_some())).and_then(|to| {
+            let m = match (&q.look, was) {
+                (None, Some((m, _))) => m,
+                (l, _) => models.closest(&q.id, l.as_ref().unwrap_or(&Look::new(1, &Value::Null)), q.cls.as_deref().unwrap_or(""))?,
+            };
+            Some(Pad { x: to.x, z: to.z, y: 0.0, r: pad_size(&models.low(m)?, size_of(to.s)), w: 6.0, f: Some(4.0) })
+        });
+        // модель повернули или сменили ей высоту: земля под ней прежняя
+        let same = |i: &usize, p: &Pad| (map.pads[*i].x - p.x).abs() < 2e-3 && (map.pads[*i].z - p.z).abs() < 2e-3 && (map.pads[*i].r - p.r).abs() < 2e-3;
+        if !own.as_ref().zip(want.as_ref()).is_some_and(|(i, p)| same(i, p)) {
+            gone.extend(own);
+            new.extend(want);
+        }
+    }
+    if gone.is_empty() && new.is_empty() {
+        return Relief::default();
+    }
+    // клетки мельчают и вокруг площадки: 16, 32 и 64 м
+    let zone: Vec<[f64; 3]> = gone.iter().map(|i| &map.pads[*i]).chain(&new).map(|p| [p.x, p.z, p.r + p.w + 192.0]).collect();
+    let moved: HashSet<usize> = jobs.iter().filter_map(|j| Some(j.ob.as_ref()?.0)).collect();
+    let near = |o: &Ob| zone.iter().any(|z| (o.place.pos[0] as f64 - z[0]).abs() < z[2] && (o.place.pos[2] as f64 - z[1]).abs() < z[2]);
+    let heights = |map: &Map, o: &Ob| {
+        let [x, _, z] = o.place.pos.map(f64::from);
+        [map.ground(x, z), map.mesh(x, z), floor_at(map, x, z)]
+    };
+    let list: Vec<(usize, [f64; 3])> = obs.iter().enumerate().filter(|(n, o)| !o.gone && !moved.contains(n) && near(o)).map(|(n, o)| (n, heights(map, o))).collect();
+    let relief = map.flatten(&gone, new);
+    for (n, [g0, m0, f0]) in list {
+        let [g1, m1, f1] = heights(map, &obs[n]);
+        let [x, y, z] = obs[n].place.pos.map(f64::from);
+        if w.fixed.contains(&(n as u32)) {
+            if f0 == f1 {
+                continue;
+            }
+            let (a, k) = (Pose::of(&obs[n].place), &kinds[obs[n].kind]);
+            let b = models.by_file(&k.file).filter(|_| !light(&k.cls)).and_then(|m| models.low(m));
+            let ties = goods.attach(&k.cls, n as u32, &a, b.as_ref());
+            goods.shift(&ties, &a, &Pose { y: y + f1 - f0, ..a });
+            obs[n].place.pos[1] = (y + f1 - f0) as f32;
+        } else if (g0, m0) != (g1, m1) && map.road(x, z, None, None).is_none_or(|q| q.e >= 0.6) {
+            // какой высота была до подгонки к прежней сетке
+            let raw = Some(y - (m0 - g0)).filter(|r| (r - g0).abs() < 2.6).unwrap_or(y);
+            obs[n].place.pos[1] = if (raw - g1).abs() < 2.6 { raw + m1 - g1 } else { raw } as f32;
+        }
+    }
+    relief
 }
 
 struct Ob {
@@ -729,9 +802,9 @@ struct Job {
     ob: Option<(usize, Pose, Vec<Tie>)>,
 }
 
-pub fn apply(map: &Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
+pub fn apply(map: &mut Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
     let mut goods = Goods::read(&w.about);
-    let mut laid = Laid { found: 0, lost: 0, twice: 0, goods: Goods::default(), from: HashMap::new() };
+    let mut laid = Laid { found: 0, lost: 0, twice: 0, goods: Goods::default(), from: HashMap::new(), relief: Relief::default() };
     if e.is_empty() {
         laid.goods = goods;
         return laid;
@@ -779,7 +852,14 @@ pub fn apply(map: &Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
     let mut jobs = Vec::new();
     for (item, q) in e.items.iter().enumerate() {
         match (q.at, hit.get(&item)) {
-            (None, _) => jobs.push(Job { item, ob: None }),
+            (None, _) => {
+                let stands = |p: &Place, to: &Spot| (p.pos[0] as f64 - to.x).abs() < 2e-3 && (p.pos[2] as f64 - to.z).abs() < 2e-3 && ((p.yaw as f64 - to.ry) / 2.0).sin().abs() < 0.01;
+                if q.to.is_some_and(|to| there.get(&(q.id.clone(), cm(to.x, to.z))).is_some_and(|p| stands(p, &to))) {
+                    laid.twice += 1;
+                } else {
+                    jobs.push(Job { item, ob: None });
+                }
+            }
             (Some(_), None) => laid.lost += 1,
             (Some(_), Some(n)) => {
                 let (o, k) = (&obs[*n], &kinds[obs[*n].kind]);
@@ -791,6 +871,7 @@ pub fn apply(map: &Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
         }
     }
     laid.found = hit.len();
+    laid.relief = level(map, models, w, e, &jobs, &mut obs, &kinds, &mut goods);
 
     let mut kind_of = |id: &str, look: &Look, cls: &str| -> Option<(usize, Model)> {
         let m = models.closest(id, look, cls)?;
@@ -829,11 +910,6 @@ pub fn apply(map: &Map, models: &Models, w: &mut World, e: &Karta) -> Laid {
                 }
             },
         };
-        let stands = |p: &Place| (p.pos[0] as f64 - to.x).abs() < 2e-3 && (p.pos[2] as f64 - to.z).abs() < 2e-3 && ((p.yaw as f64 - to.ry) / 2.0).sin().abs() < 0.01;
-        if ob.is_none() && there.get(&(q.id.clone(), cm(to.x, to.z))).is_some_and(stands) {
-            laid.twice += 1;
-            continue;
-        }
         let y = floor_at(map, to.x, to.z) + to.dy;
         let place = Place { pos: [to.x as f32, y as f32, to.z as f32], yaw: to.ry as f32, scale: to.s.map(|v| v as f32), pitch: to.pitch as f32, tint: ob.as_ref().map_or(1.0, |(n, ..)| obs[*n].place.tint) };
         let pose = Pose { x: to.x, y, z: to.z, ry: to.ry, s: size_of(to.s) };

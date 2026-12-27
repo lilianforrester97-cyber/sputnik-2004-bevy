@@ -10,6 +10,7 @@ pub mod land;
 pub mod lawn;
 pub mod map;
 pub mod models;
+pub mod relief;
 pub mod road;
 pub mod save;
 pub mod sky;

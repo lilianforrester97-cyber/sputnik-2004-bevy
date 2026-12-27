@@ -1,6 +1,7 @@
 //! Рельеф, дороги, вода, даль и 60 тысяч предметов. Сетки читаются на всех ядрах, дальше всё отбирает и рисует видеокарта.
 use crate::{
     Baked,
+    drive::Land,
     glb::{self, AE, AF, AN, AR, AS, ATX, ATY, AU, AX, COLOR8, Glb, split, squeeze},
     light::{CARD, MID},
     look::{DecalLook, Form, GroundLook, Looks, PropLook, RoadLook, SignLook, Water, WaterLook, load},
@@ -13,11 +14,17 @@ use bevy::{
     },
     ecs::system::SystemParam,
     light::NotShadowCaster,
-    mesh::{MeshTag, MeshVertexAttribute},
+    mesh::{MeshTag, MeshVertexAttribute, VertexAttributeValues as V},
     prelude::*,
 };
 use serde::Deserialize;
-use sputnik_core::{data::Place, edits::lods as lods_of, save::Trees};
+use sputnik_core::{
+    data::Place,
+    edits::lods as lods_of,
+    map::Map,
+    relief::{Relief, Tile},
+    save::Trees,
+};
 use std::{collections::HashMap, path::Path};
 
 pub struct PropsPlugin;
@@ -67,7 +74,7 @@ pub const PROP: [(&str, MeshVertexAttribute); 4] = [POS, ("COLOR_0", COLOR8), ("
 #[allow(clippy::too_many_arguments)]
 fn land(
     mut commands: Commands,
-    world: Res<Baked>,
+    (world, site): (Res<Baked>, Res<Land>),
     looks: Res<Looks>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
@@ -98,7 +105,7 @@ fn land(
     for file in &files {
         for (i, m) in file.meshes().iter().enumerate() {
             let Some(q) = m.primitives.first() else { continue };
-            let points = file.floats::<3>(q, "POSITION").unwrap_or_default();
+            let mut points = file.floats::<3>(q, "POSITION").unwrap_or_default();
             let name = m.name.trim_end_matches(|c: char| c.is_ascii_digit());
             // из дали здесь только неподвижное: башни, ЛЭП, вторая деревня; остальным занят far.rs
             if name == "far" && !["far0", "far1", "far3"].contains(&m.name.as_str()) {
@@ -117,10 +124,13 @@ fn land(
                     continue;
                 }
             };
-            let Some(mesh) = file.mesh(q, want) else {
+            let Some(mut mesh) = file.mesh(q, want) else {
                 error!("у сетки {} нет нужных данных", m.name);
                 continue;
             };
+            if name == "tile" && !world.relief.is_empty() && level(&mut mesh, &world.relief, &site.map) == Some(true) {
+                points = places(&mesh).unwrap_or_default().to_vec();
+            }
             if matches!(name, "bridges" | "far") {
                 for (at, mut part, aabb) in split(&mesh, 256.0) {
                     squeeze(&mut part);
@@ -150,6 +160,24 @@ fn land(
             };
         }
     }
+}
+
+fn places(m: &Mesh) -> Option<&[[f32; 3]]> {
+    m.attribute(Mesh::ATTRIBUTE_POSITION)?.as_float3()
+}
+/// Плитка рельефа с новой ровной землёй: клетки под площадками строятся заново, остальное как выгружено. Ложь: плитки это не касается.
+fn level(m: &mut Mesh, relief: &Relief, map: &Map) -> Option<bool> {
+    let (Some(V::Unorm8x4(color)), Some(V::Unorm8x4(ax)), Some(V::Snorm8x4(an))) = (m.attribute(COLOR8), m.attribute(AX), m.attribute(AN)) else { return None };
+    let mut t = Tile { pos: places(m)?.to_vec(), color: color.clone(), ax: ax.clone(), an: an.clone(), index: m.indices()?.iter().map(|i| i as u32).collect() };
+    if !relief.patch(map, &mut t) {
+        return Some(false);
+    }
+    m.insert_indices(glb::short(t.index, t.pos.len()));
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, t.pos);
+    m.insert_attribute(COLOR8, V::Unorm8x4(t.color));
+    m.insert_attribute(AX, V::Unorm8x4(t.ax));
+    m.insert_attribute(AN, V::Snorm8x4(t.an));
+    Some(true)
 }
 
 /// Яркость копии в метке: 0.5..1.5 в шестнадцати битах.

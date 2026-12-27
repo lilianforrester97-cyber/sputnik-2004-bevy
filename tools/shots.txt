@@ -9,4 +9,5 @@ nizkoe --quality low --screen drive --place trakt:300 --time 12 --weather clear 
 ultra --quality ultra --screen drive --place trakt:300 --time 12 --weather clear --radius 300
 menu --screen menu --time 9 --weather clear --radius 400
 redaktor --screen edit --place trakt:300 --time 12 --weather clear --radius 400
+rovno --karta tools/rovno.json --screen fly --at -624.7,57,-274.2,0.835,-0.19 --time 12 --weather clear --radius 400
 vsya-karta --place trakt:2300 --time 12 --weather clear

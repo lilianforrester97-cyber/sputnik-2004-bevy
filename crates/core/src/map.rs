@@ -112,6 +112,9 @@ pub struct Pad {
     pub y: f64,
     pub r: f64,
     pub w: f64,
+    /// До скольких метров мельчают под ней клетки рельефа.
+    #[serde(default)]
+    pub f: Option<f64>,
 }
 
 /// Двор или стоянка: своё покрытие в круге.
@@ -122,6 +125,9 @@ pub struct Yard {
     pub r: f64,
     #[serde(rename = "type")]
     pub kind: Surface,
+    /// 1: видна на земле, 0: только под колёсами.
+    #[serde(default)]
+    pub vis: u8,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -230,8 +236,8 @@ const G: f64 = 6.0;
 const C: f64 = 8.0;
 const REACH: f64 = 96.0;
 const CHUNK: usize = 20;
-const EXT: f64 = 4096.0;
-const ROOT: f64 = 512.0;
+pub(crate) const EXT: f64 = 4096.0;
+pub(crate) const ROOT: f64 = 512.0;
 
 pub struct Map {
     corr: Vec<Valley>,
@@ -250,9 +256,9 @@ pub struct Map {
     next: Vec<i32>,
     val: Vec<u32>,
     /// Клетки сетки рельефа: (уровень, i, j) -> какие стороны разбиты.
-    leaves: HashMap<(i32, i32, i32), u8>,
+    pub(crate) leaves: HashMap<(i32, i32, i32), u8>,
     /// Высоты вершин сетки, считаются по мере надобности.
-    corners: RwLock<HashMap<(i64, i64), f64>>,
+    pub(crate) corners: RwLock<HashMap<(i64, i64), f64>>,
 }
 
 fn hypot(a: f64, b: f64) -> f64 {
@@ -938,7 +944,7 @@ impl Map {
         self.ground(x, z)
     }
 
-    fn corner(&self, p: [f64; 2]) -> f64 {
+    pub(crate) fn corner(&self, p: [f64; 2]) -> f64 {
         // вершины лежат на целых метрах
         let k = (p[0] as i64, p[1] as i64);
         if let Some(&h) = self.corners.read().unwrap().get(&k) {

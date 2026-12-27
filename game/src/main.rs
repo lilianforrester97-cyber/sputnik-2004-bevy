@@ -42,6 +42,7 @@ use sputnik_core::{
     lawn::Bans,
     map::Map,
     models::Models,
+    relief::Relief,
     road::{OnRoad, Road},
 };
 use std::path::PathBuf;
@@ -77,6 +78,8 @@ pub struct Baked {
     pub about: serde_json::Value,
     /// Где не растёт трава.
     pub bans: Bans,
+    /// Что поменялось в сетке рельефа под ровной землёй.
+    pub relief: Relief,
     pub models: Models,
 }
 
@@ -108,9 +111,9 @@ fn main() {
     // без ограничения частотой монитора видно настоящую скорость
     let present_mode = if std::env::args().any(|a| a == "--novsync") { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync };
     // правки карты ложатся раньше всех, кто её читает
-    let laid = Map::load(&assets).and_then(|map| Ok((edit::lay(&assets, layout, &map)?, map)));
-    let laid = laid.and_then(|((world, models, editor), map)| {
-        let baked = Baked { assets: assets.clone(), layout: world.layout, start, radius, about: world.about, bans: world.bans, models };
+    let laid = Map::load(&assets).and_then(|mut map| Ok((edit::lay(&assets, layout, &mut map)?, map)));
+    let laid = laid.and_then(|((world, models, editor, relief), map)| {
+        let baked = Baked { assets: assets.clone(), layout: world.layout, start, radius, about: world.about, bans: world.bans, relief, models };
         let (land, player) = drive::setup(&baked, map)?;
         Ok((baked, editor, land, player))
     });

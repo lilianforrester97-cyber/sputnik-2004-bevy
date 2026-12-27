@@ -34,7 +34,7 @@ fn world(v: &Value) -> World {
         (k, places.collect())
     });
     let keep = list(&v["keep"]).iter().map(|k| nums(k).try_into().unwrap()).collect();
-    World { layout: Layout::pack(kinds.collect()), about: v["about"].clone(), bans: Bans { keep, floors: list(&v["floors"]).iter().map(nums).collect() } }
+    World { layout: Layout::pack(kinds.collect()), about: v["about"].clone(), bans: Bans { keep, floors: list(&v["floors"]).iter().map(nums).collect() }, fixed: Default::default() }
 }
 
 /// Два списка чисел совпадают как множества: порядок у нас свой.
@@ -75,13 +75,14 @@ fn things(about: &Value, path: &str) -> Vec<Vec<f64>> {
 
 #[test]
 fn same_as_the_game() {
-    let (map, models, g) = (Map::load(&assets()).unwrap(), Models::load(&assets()).unwrap(), golden());
+    let (models, g) = (Models::load(&assets()).unwrap(), golden());
     for case in list(&g["cases"]) {
+        let mut map = Map::load(&assets()).unwrap();
         let name = case["name"].as_str().unwrap();
         let (karta, bad) = Karta::parse(case["edits"].to_string().as_bytes()).unwrap();
         assert_eq!(bad, 0);
         let mut w = world(&case["before"]);
-        let laid = apply(&map, &models, &mut w, &karta);
+        let laid = apply(&mut map, &models, &mut w, &karta);
         assert_eq!((laid.found as u64, laid.lost as u64, laid.twice), (case["res"]["found"].as_u64().unwrap(), case["res"]["lost"].as_u64().unwrap(), 0), "{name}");
         let after = world(&case["after"]);
         let places = |l: &Layout| {
@@ -165,7 +166,7 @@ fn sample() -> Karta {
         items: vec![
             Edit { id: "sign_chevron".into(), at: Some([-206.54, 622.19]), to: Some(spot), look: Some(Look::new(4, &serde_json::json!({ "dir": "налево", "count": "две" }))), ..Edit::default() },
             Edit { id: "overlook".into(), at: Some([255.32, 803.39]), ..Edit::default() },
-            Edit { id: "lamp".into(), to: Some(Spot { s: [1.0, -0.5, 1.2], pitch: 0.1, ..spot }), look: Some(Look::new(6, &Value::Null)), cls: Some("prop".into()), pad: true, col: Some(vec![Shape::Circle { at: [0.0, 0.0], r: 0.2, hard: true }, Shape::Light { tag: Tag::Lamp, at: [1.5, 5.95, 0.0], k: 1.0 }]), ..Edit::default() },
+            Edit { id: "lamp".into(), to: Some(Spot { s: [1.0, -0.5, 1.2], pitch: 0.1, ..spot }), look: Some(Look::new(6, &Value::Null)), cls: Some("prop".into()), pad: Some(true), col: Some(vec![Shape::Circle { at: [0.0, 0.0], r: 0.2, hard: true }, Shape::Light { tag: Tag::Lamp, at: [1.5, 5.95, 0.0], k: 1.0 }]), ..Edit::default() },
         ],
         clear: vec![[10.5, -20.0, 12.0, 1.0]],
         cars: None,
@@ -215,8 +216,8 @@ fn owners_file() {
     let layout = Layout::load(&a).unwrap();
     let about: Value = serde_json::from_slice(&fs::read(a.join("world/world.json")).unwrap()).unwrap();
     let before = (layout.len(), Goods::read(&about).solids().count());
-    let mut w = World { layout, about, bans: Bans::default() };
-    let laid = apply(&Map::load(&a).unwrap(), &Models::load(&a).unwrap(), &mut w, &k);
+    let mut w = World { layout, about, bans: Bans::default(), fixed: Default::default() };
+    let laid = apply(&mut Map::load(&a).unwrap(), &Models::load(&a).unwrap(), &mut w, &k);
     println!("поверх запечённых: найдено {}, пропало {}, уже стоят {}, предметов было {} стало {}", laid.found, laid.lost, laid.twice, before.0, w.layout.len());
     assert_eq!(laid.twice, k.items.iter().filter(|q| q.at.is_none()).count());
     assert_eq!((w.layout.len(), laid.goods.solids().count()), before);
@@ -226,8 +227,8 @@ fn owners_file() {
 #[test]
 fn every_place_is_found() {
     let a = assets();
-    let (map, models) = (Map::load(&a).unwrap(), Models::load(&a).unwrap());
-    let mut w = World { layout: Layout::load(&a).unwrap(), about: serde_json::json!({}), bans: Bans::default() };
+    let (mut map, models) = (Map::load(&a).unwrap(), Models::load(&a).unwrap());
+    let mut w = World { layout: Layout::load(&a).unwrap(), about: serde_json::json!({}), bans: Bans::default(), fixed: Default::default() };
     let (n, mut items, mut close) = (w.layout.len(), Vec::new(), 0);
     for i in 0..n {
         let p = w.layout.place(i).pos.map(f64::from);
@@ -239,7 +240,7 @@ fn every_place_is_found() {
             items.push(Edit { id: w.layout.kind(i).id.clone(), at: Some(at), ..Edit::default() });
         }
     }
-    let laid = apply(&map, &models, &mut w, &Karta { items, ..Karta::default() });
+    let laid = apply(&mut map, &models, &mut w, &Karta { items, ..Karta::default() });
     println!("у границы сантиметра {close}, нашлось {}, пропало {}", laid.found, laid.lost);
     assert_eq!((laid.found, laid.lost, w.layout.len()), (close, 0, n - close));
 }

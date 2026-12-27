@@ -23,13 +23,13 @@ export async function load(src, code, tmp) {
 }
 export const CORE = "export * from './map.js'; export * from './layout.js'; export { applyEdits, floorAt } from './edits.js'; export { work, adopt } from './jobs.js'; export { leavesOf, tilesOf, meshOf, packLeaves } from './relief.js';";
 
-/** карта и расстановка с правками владельца. Густота 1 = качество «высокое» */
-export function world(X, src, { mesh = true, log = () => {} } = {}) {
+/** карта и расстановка с правками владельца. Густота 1 = качество «высокое». karta: другие правки вместо них */
+export function world(X, src, { mesh = true, log = () => {}, karta = null } = {}) {
   const say = console.log; console.log = () => {};
   try {
     const M = X.buildMap(), L = X.buildLayout(M, () => {}, 1);
     for (const h of L.places) if (h.a) { const s = h.d < 0 ? 1 : -1; L.lamps.push({ x: h.a.x - h.a.tz * 5.2 * s, y: h.y + 1.9, z: h.a.z + h.a.tx * 5.2 * s, k: 0.42 }); }
-    const E = JSON.parse(fs.readFileSync(path.join(src, 'game/karta.json'), 'utf8')), edits = X.applyEdits(M, L, E); let leaves = null;
+    const E = karta || JSON.parse(fs.readFileSync(path.join(src, 'game/karta.json'), 'utf8')), edits = X.applyEdits(M, L, E); let leaves = null;
     if (mesh) {
       leaves = X.leavesOf(M, 1); X.meshOf(M, leaves);
       // тот же проход по высотам, что в boot() после готовности рельефа

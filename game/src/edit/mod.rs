@@ -24,6 +24,7 @@ use sputnik_core::{
     lawn::Bans,
     map::Map,
     models::{Bounds, Models},
+    relief::Relief,
     save,
     vec::v3,
 };
@@ -95,6 +96,8 @@ pub enum Do {
     Copy,
     Kill,
     Flat,
+    /// Поставить или снять галочку «Ровная земля».
+    Pad,
     Other,
     Around,
     Wipe(bool),
@@ -148,9 +151,10 @@ pub struct Editor {
 }
 
 /// Правки ложатся поверх готовой карты до того, как её кто-нибудь прочитал.
-pub fn lay(assets: &Path, layout: Layout, map: &Map) -> io::Result<(World, Models, Editor)> {
+pub fn lay(assets: &Path, layout: Layout, map: &mut Map) -> io::Result<(World, Models, Editor, Relief)> {
     let read = |n: &str| -> io::Result<Value> { Ok(serde_json::from_slice(&fs::read(assets.join("world").join(n))?)?) };
-    let mut world = World { layout, about: read("world.json")?, bans: Bans::deserialize(&read("cards.json")?)? };
+    let fixed = read("fixed.json").ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    let mut world = World { layout, about: read("world.json")?, bans: Bans::deserialize(&read("cards.json")?)?, fixed };
     let models = Models::load(assets)?;
     // снимки и проверочные заезды от правок не зависят; `--karta файл` читает и пишет другой файл
     let probe = ["--shot", "--drive", "--place"].iter().any(|k| option(k).is_some());
@@ -167,15 +171,16 @@ pub fn lay(assets: &Path, layout: Layout, map: &Map) -> io::Result<(World, Model
         }
         None => Karta::default(),
     };
-    let laid = edits::apply(map, &models, &mut world, &karta);
+    let mut laid = edits::apply(map, &models, &mut world, &karta);
+    let relief = std::mem::take(&mut laid.relief);
     if !karta.is_empty() {
-        println!("правки карты: найдено {}, не нашлось {}, уже стояли {}", laid.found, laid.lost, laid.twice);
+        println!("правки карты: найдено {}, не нашлось {}, уже стояли {}, клеток рельефа построено заново {}", laid.found, laid.lost, laid.twice, relief.new.len());
     }
     if !note.is_empty() {
         eprintln!("{note}");
     }
     let editor = Editor { desk: Desk::new(karta, laid), todo: Vec::new(), wish: None, over: false, typing: false, deaf: false, file, brush: None, note, hand: Hand::Free, held: false, quiet: 0.0 };
-    Ok((world, models, editor))
+    Ok((world, models, editor, relief))
 }
 
 /// Запуск сразу в полёте или редакторе: `--at x,y,z,поворот,наклон`, иначе камера позади машины. На снимке выбран ближайший дом.
@@ -402,6 +407,7 @@ fn hands(
                 n => tell(format!("Удалено: {n}")),
             },
             Do::Flat => ed.desk.flat(site),
+            Do::Pad => ed.desk.level(site),
             Do::Other => {
                 if !ed.desk.sel.is_empty() && !ed.desk.other(site) {
                     tell("Других готовых вариантов этой модели нет".into());

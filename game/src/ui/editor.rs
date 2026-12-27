@@ -38,6 +38,8 @@ impl Plugin for PanelPlugin {
 
 const WIDE: f32 = 312.0;
 const FIELD: Ink = hex(0x2c2733);
+/// Галочка снята.
+const TICK: Ink = Ink(INK.0, 0.24);
 
 /// Раздел списка.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -88,6 +90,9 @@ enum Lit {
 }
 #[derive(Component)]
 struct Thumb(Slider);
+/// Квадрат галочки «Ровная земля».
+#[derive(Component)]
+struct Tick;
 /// Подписи, которые меняются сами.
 #[derive(Component, Clone, Copy, PartialEq)]
 enum Word {
@@ -232,7 +237,7 @@ fn build(mut commands: Commands, fonts: Res<Fonts>, ed: Res<Editor>) {
     m.c.entity(e).despawn_children();
     let t = m.text(e, "Сбросить всё", 14.0, INK);
     m.c.entity(t).insert(Word::Reset);
-    m.ask(r, "Перезапустить: обновить траву и карту", Do::Restart);
+    m.ask(r, "Перезапустить: выровнять землю и траву", Do::Restart);
     m.ask(r, "Полёт без панели", Do::Leave(Wish::Fly));
     m.ask(r, "Выйти", Do::Leave(Wish::Leave));
     let place = ed.file.as_ref().map_or("Проверочный запуск: правки не записываются".into(), |f| format!("Файл карты: {}", f.display()));
@@ -392,6 +397,13 @@ fn chosen(mut commands: Commands, fonts: Res<Fonts>, world: Res<Baked>, ed: Res<
             m.ask(row, "Выбрать всё вокруг", Do::Around);
         }
     }
+    if model && matches!(r.cls.as_str(), "big" | "prop") {
+        let row = Node { column_gap: px(8), padding: UiRect::vertical(px(3)), ..default() };
+        let row = m.c.spawn((Push::Ask(Do::Pad), Lit::Row, row, Make::paint(Ink(INK.0, 0.0), On::Back), ChildOf(to))).id();
+        let tick = Node { width: px(14), height: px(14), margin: UiRect::top(px(2)), flex_shrink: 0.0, border_radius: BorderRadius::all(px(2)), ..default() };
+        m.c.spawn((Tick, tick, Make::paint(TICK, On::Back), ChildOf(row)));
+        m.text(row, "Ровная земля под моделью, после перезапуска", 14.0, INK);
+    }
     // «Вид модели»: только то, из чего есть выбор среди готовых файлов
     if model && one {
         for (k, all) in world.models.choices(&r.id, &r.cls) {
@@ -460,7 +472,7 @@ fn list(mut commands: Commands, fonts: Res<Fonts>, world: Res<Baked>, land: Res<
 
 /// Бегунки, значения и число правок.
 #[allow(clippy::too_many_arguments)]
-fn levels(time: Res<Time<Real>>, world: Res<Baked>, ed: Res<Editor>, skies: Res<Skies>, rig: Res<Rig>, p: Res<Panel>, mut thumbs: Query<(&Thumb, &mut Node)>, mut words: Query<(&Word, &mut Text)>, mut speed: Query<&mut Caption, With<Speed>>) {
+fn levels(time: Res<Time<Real>>, world: Res<Baked>, ed: Res<Editor>, skies: Res<Skies>, rig: Res<Rig>, p: Res<Panel>, mut thumbs: Query<(&Thumb, &mut Node)>, mut words: Query<(&Word, &mut Text)>, mut speed: Query<&mut Caption, With<Speed>>, mut ticks: Query<&mut Paint, With<Tick>>) {
     let hour = skies.sky.env.time;
     for (Thumb(s), mut n) in &mut thumbs {
         let [a, b, _] = s.range();
@@ -495,6 +507,13 @@ fn levels(time: Res<Time<Real>>, world: Res<Baked>, ed: Res<Editor>, skies: Res<
         };
         if t.0 != s {
             t.0 = s;
+        }
+    }
+    let level = ed.desk.sel.first().is_some_and(|i| ed.desk.recs[*i].now.pad);
+    for mut p in &mut ticks {
+        let ink = if level { RED } else { TICK };
+        if p.ink != ink {
+            p.ink = ink;
         }
     }
     for mut c in &mut speed {

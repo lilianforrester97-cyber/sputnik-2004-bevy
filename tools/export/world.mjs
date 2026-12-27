@@ -55,8 +55,9 @@ put('water.glb', glb([...group(X.buildRiver(), () => ({ name: 'river' })), ...gr
 
 /* ---------- расстановка: 9 чисел f32 на предмет ---------- */
 {
-  const n = L.types.reduce((a, t) => a + t.list.length, 0), F = new Float32Array(n * 9), types = []; let k = 0;
-  for (const t of L.types) { types.push({ file: fileOf(t) + '.glb', id: t.id, seed: t.seed, over: t.over, cls: t.cls, lod: t.lod, start: k, count: t.list.length }); for (const o of t.list) F.set([o.x, o.y, o.z, o.ry, ...(Array.isArray(o.s) ? o.s : [o.s, o.s, o.s]), o.pitch || 0, o.tint ?? 1], k++ * 9); }
+  const n = L.types.reduce((a, t) => a + t.list.length, 0), F = new Float32Array(n * 9), types = [], fixed = []; let k = 0;
+  for (const t of L.types) { types.push({ file: fileOf(t) + '.glb', id: t.id, seed: t.seed, over: t.over, cls: t.cls, lod: t.lod, start: k, count: t.list.length }); for (const o of t.list) { if (o.fix !== undefined) fixed.push(k); F.set([o.x, o.y, o.z, o.ry, ...(Array.isArray(o.s) ? o.s : [o.s, o.s, o.s]), o.pitch || 0, o.tint ?? 1], k++ * 9); } }
+  put('fixed.json', Buffer.from(JSON.stringify(fixed)));   // предметы владельца: на новой ровной земле они идут за ней, остальные нет, см. edits.rs level()
   put('layout.bin', Buffer.from(F.buffer)); put('layout.json', Buffer.from(JSON.stringify({ fields: ['x', 'y', 'z', 'ry', 'sx', 'sy', 'sz', 'pitch', 'tint'], matrix: 'T(x,y,z) * RotY(ry) * RotZ(pitch) * S', count: n, types })));
   const seen = new WeakSet(), clean = (v, key) => { if (typeof v === 'function' || key === 'own' || key === 'child' || key === 'p') return undefined; if (ArrayBuffer.isView(v)) return Array.from(v); if (Array.isArray(v)) return v.map((e) => clean(e) ?? null); if (v && typeof v === 'object') { if (v.id && v.KAP) return v.id;   /* дорога: только её имя */ if (seen.has(v)) return undefined; seen.add(v); const o = {}; for (const q in v) { const c = clean(v[q], q); if (c !== undefined) o[q] = c; } seen.delete(v); return o; } return v; };
   const W = { size: M.SIZE, circles: L.circles, segs: L.segs, lamps: L.lamps, smokes: L.smokes, places: L.places, poles: L.poles, village: L.village, views: L.views, curves: L.curves, tracks: M.tracks, pads: M.pads, fauna: L.fauna, cars: E.cars };

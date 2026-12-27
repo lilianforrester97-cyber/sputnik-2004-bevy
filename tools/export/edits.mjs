@@ -34,7 +34,7 @@ const cases = [], run = (name, l, edits) => { const before = shot(l), res = X.ap
   // модели, которые владелец убрал совсем, не выгружены: Rust не знает их размеров, на готовой карте таких и нет
   const have = new Set(L.types.map((t) => t.key)), key0 = new Map(L0.types.flatMap((t) => t.list.map((o) => [`${t.id}|${o.x.toFixed(2)}|${o.z.toFixed(2)}`, t.key]))), known = (q) => !q.at || have.has(key0.get(`${q.id}|${q.at[0].toFixed(2)}|${q.at[1].toFixed(2)}`));
   const odd = (q) => q.as || q.pad || Array.isArray(q.to?.[4]) || q.over, items = E.items.filter((q, i) => known(q) && (i % 5 === 0 || (odd(q) && i % 2 === 0))), pts = items.flatMap((q) => [q.at, q.to].filter(Boolean));
-  run('владелец', clip(L0, pts, 14), { v: 1, items });
+  run('владелец', clip(L0, pts, 14), { v: 1, items: items.map(({ pad, ...q }) => q) });   // ровная земля отдельно, в pads.mjs
 }
 /* 2. новые правки поверх */
 {

@@ -2,7 +2,7 @@
 //! что изменилось, лежит в `fresh`, `wiped` и `goods.fresh`, а на экран это переносит game/src/edit.
 use crate::{
     data::Layout,
-    edits::{Edit, Goods, Karta, Laid, Look, Pose, Shape, Spot, Tag, Tie, WIPE, cm, floor_at, guess, light, round, size_of},
+    edits::{Edit, Goods, Karta, Laid, Look, Pose, Shape, Spot, Tag, Tie, WIPE, cm, floor_at, guess, light, pad_of, round, size_of},
     fauna::Herd,
     fleet::Stand,
     kit::{Rand, clamp},
@@ -47,7 +47,7 @@ pub struct State {
     pub pitch: f64,
     pub del: bool,
     pub look: Look,
-    /// Ровная земля: только хранится.
+    /// Ровная земля под моделью: появляется при следующем запуске.
     pub pad: bool,
     /// Голов в стаде.
     pub n: usize,
@@ -86,6 +86,8 @@ pub struct Rec {
     own: Option<(Pose, Vec<Tie>)>,
     shapes: Option<Vec<Shape>>,
     out: bool,
+    /// Ровная земля была ещё у владельца или про неё уже есть слово в файле: отказ тоже надо записать.
+    padded: bool,
 }
 impl Rec {
     pub fn pose(&self) -> Pose {
@@ -331,11 +333,16 @@ impl Desk {
         let look = Look::new(k.seed, &k.over);
         // у правленого числа берутся из файла: в расстановке они короче
         let to = q.and_then(|q| q.to).unwrap_or(Spot { x, z, dy: y - floor_at(site.map, x, z), ry: p.yaw as f64, s: p.scale.map(f64::from), pitch: p.pitch as f64 });
-        let now = State { x: to.x, z: to.z, dy: to.dy, ry: to.ry, s: to.s, pitch: to.pitch, del: false, look: look.clone(), pad: q.is_some_and(|q| q.pad), n: 0 };
+        let now = State { x: to.x, z: to.z, dy: to.dy, ry: to.ry, s: to.s, pitch: to.pitch, del: false, look: look.clone(), pad: false, n: 0 };
+        // чего нет в файле, видно по карте: у владельца своя ровная земля
+        let here = Pose { x, y, z, ry: 0.0, s: size_of(to.s) };
+        let padded = matches!(k.cls.as_str(), "big" | "prop") && site.models.by_file(&k.file).and_then(|m| site.models.low(m)).is_some_and(|b| pad_of(site.map, &b, &here).is_some());
+        let now = State { pad: q.and_then(|q| q.pad).unwrap_or(padded), ..now };
         let name = site.models.by_file(&k.file).map_or(&k.id, |m| &m.name).clone();
         let (add, at) = (q.is_some_and(|q| q.at.is_none()), q.and_then(|q| q.at).unwrap_or([cm(x, z).0 as f64 / 100.0, cm(x, z).1 as f64 / 100.0]));
+        let q_pad = q.is_some_and(|q| q.pad.is_some() && q.at.is_some());
         let own = Some(self.ties(site, place));
-        let i = self.put(Rec { what: What::Model, id: k.id.clone(), name, cls: k.cls.clone(), now, y, tint: p.tint, tie: Some(place), paint: None, opt: None, r: 0.0, pen: 0, body: NOTHING, ghost: false, dirty: false, dead: false, add, at, first: look, item, own, shapes: None, out: false });
+        let i = self.put(Rec { what: What::Model, id: k.id.clone(), name, cls: k.cls.clone(), now, y, tint: p.tint, tie: Some(place), paint: None, opt: None, r: 0.0, pen: 0, body: NOTHING, ghost: false, dirty: false, dead: false, add, at, first: look, item, own, shapes: None, out: false, padded: padded || q_pad });
         self.taken.insert(place, i);
         i
     }
@@ -562,6 +569,13 @@ impl Desk {
         self.each(site, |o| (o.dy, o.pitch) = (0.0, 0.0));
         self.end();
     }
+    /// Галочка «Ровная земля»: у всех выбранных становится такой, какой не была у первого.
+    pub fn level(&mut self, site: Site) {
+        let Some(on) = self.sel.first().map(|i| !self.recs[*i].now.pad) else { return };
+        self.begin();
+        self.each(site, |o| o.pad = on);
+        self.end();
+    }
     /// Другой готовый вариант у каждой выбранной модели. Ложь: других нет.
     pub fn other(&mut self, site: Site) -> bool {
         self.begin();
@@ -614,11 +628,11 @@ impl Desk {
         let Some((look, m)) = self.next_look(site, id).and_then(|l| Some((l.clone(), site.models.find(id, &l)?))) else { return false };
         let (cls, plant) = (m.cls.clone(), m.kind == "plant");
         let shapes = self.like(site, m);
-        // дом сразу с ровной землёй: поле для браузерной игры
+        // дом сразу с ровной землёй, как в игре
         let pad = cls == "big" && m.kind == "house";
         let ry = yaw + if plant { self.rand.f(0.0, 6.0) } else { 0.0 };
         let now = State { x: 0.0, z: 0.0, dy: 0.0, ry, s: [1.0; 3], pitch: 0.0, del: false, look: look.clone(), pad, n: 0 };
-        let i = self.put(Rec { what: What::Model, id: id.into(), name: m.name.clone(), cls: cls.clone(), now, y: 0.0, tint: 1.0, tie: None, paint: None, opt: None, r: 0.0, pen: 0, body: NOTHING, ghost: true, dirty: false, dead: false, add: true, at: [0.0; 2], first: look.clone(), item: None, own: None, shapes: Some(shapes), out: false });
+        let i = self.put(Rec { what: What::Model, id: id.into(), name: m.name.clone(), cls: cls.clone(), now, y: 0.0, tint: 1.0, tie: None, paint: None, opt: None, r: 0.0, pen: 0, body: NOTHING, ghost: true, dirty: false, dead: false, add: true, at: [0.0; 2], first: look.clone(), item: None, own: None, shapes: Some(shapes), out: false, padded: false });
         if let Some(l) = site.models.next(id, &look, &cls) {
             self.looks.insert(id.into(), l);
         }
@@ -661,7 +675,7 @@ impl Desk {
             (Some((_, ties)), _) if !r.out => Some(self.goods.outline(ties, &r.pose())),
             (_, s) => s.clone(),
         };
-        let new = Rec { tie: None, ghost: true, dirty: false, dead: false, add: true, first: r.now.look.clone(), item: None, own: None, shapes, out: false, ..r.clone() };
+        let new = Rec { tie: None, ghost: true, dirty: false, dead: false, add: true, first: r.now.look.clone(), item: None, own: None, shapes, out: false, padded: false, ..r.clone() };
         let i = self.put(new);
         self.fresh.insert(i);
         i
@@ -826,12 +840,12 @@ impl Desk {
             let was = r.item.and_then(|i| self.items[i].as_ref());
             let new = if !r.add {
                 let look = (to.is_some() && (o.look != r.first || was.is_some_and(|q| q.look.is_some()))).then(|| o.look.clone());
-                Some(Edit { id: r.id.clone(), at: Some(r.at), to, look, cls: None, pad: o.pad && to.is_some(), col: None })
+                Some(Edit { id: r.id.clone(), at: Some(r.at), to, look, cls: None, pad: (to.is_some() && (o.pad || r.padded)).then_some(o.pad), col: None })
             } else if to.is_none() {
                 None
             } else {
                 let col = r.shapes.clone().or_else(|| r.own.as_ref().map(|(_, t)| self.goods.outline(t, &r.pose())));
-                Some(Edit { id: r.id.clone(), at: None, to, look: Some(o.look.clone()), cls: Some(r.cls.clone()), pad: o.pad, col })
+                Some(Edit { id: r.id.clone(), at: None, to, look: Some(o.look.clone()), cls: Some(r.cls.clone()), pad: o.pad.then_some(true), col })
             };
             match r.item {
                 Some(k) => self.items[k] = new,
@@ -863,6 +877,6 @@ impl Rec {
     fn guest(what: What, tie: Option<u32>, id: &str, name: String, [x, y, z]: [f64; 3], ry: f64) -> Rec {
         let look = Look::new(1, &Value::Null);
         let now = State { x, z, dy: 0.0, ry, s: [1.0; 3], pitch: 0.0, del: false, look: look.clone(), pad: false, n: 0 };
-        Rec { what, id: id.into(), name, cls: String::new(), now, y, tint: 1.0, tie, paint: None, opt: None, r: 0.0, pen: 0, body: NOTHING, ghost: false, dirty: false, dead: false, add: tie.is_none(), at: [x, z], first: look, item: None, own: None, shapes: None, out: false }
+        Rec { what, id: id.into(), name, cls: String::new(), now, y, tint: 1.0, tie, paint: None, opt: None, r: 0.0, pen: 0, body: NOTHING, ghost: false, dirty: false, dead: false, add: tie.is_none(), at: [x, z], first: look, item: None, own: None, shapes: None, out: false, padded: false }
     }
 }

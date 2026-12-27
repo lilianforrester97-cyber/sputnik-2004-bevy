@@ -25,8 +25,8 @@ fn base() -> Base {
 impl Base {
     /// Запуск игры с таким файлом карты.
     fn run(&self, k: &Karta) -> (World, Desk) {
-        let mut w = World { layout: Layout::load(&self.assets).unwrap(), about: self.about.clone(), bans: Bans::default() };
-        let laid = apply(&self.map, &self.models, &mut w, k);
+        let mut w = World { layout: Layout::load(&self.assets).unwrap(), about: self.about.clone(), bans: Bans::default(), fixed: Default::default() };
+        let laid = apply(&mut Map::load(&self.assets).unwrap(), &self.models, &mut w, k);
         assert_eq!((laid.lost, laid.twice), (0, 0));
         (w, Desk::new(k.clone(), laid))
     }
