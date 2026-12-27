@@ -10,7 +10,7 @@ use crate::{
     fx::Refill,
     light::Lamps,
     look::{Layer, Looks, MarkLook},
-    props::{Planter, Spot, transform},
+    props::{Planter, Veil, transform},
     ui::{Big, Sights},
 };
 use bevy::{
@@ -29,21 +29,15 @@ use sputnik_core::{
 use sputnik_draw::world::Place as Name;
 use std::collections::{BTreeSet, HashMap};
 
-/// Сущности одной записи редактора.
+/// Сущности одной записи редактора и файл модели, из которого они сделаны. Предметы карты приходят и уходят вместе с камерой, поэтому взятый редактором предмет карта прячет, а здесь стоит свой.
 #[derive(Default)]
 struct Body {
-    /// Файл модели, которая стоит на карте, и её сущности: их прячут, но не удаляют.
-    first: String,
-    base: Vec<Entity>,
-    /// Файл и сущности, поставленные на ходу.
     file: String,
     own: Vec<Entity>,
 }
 
 #[derive(Resource, Default)]
 pub struct Stage {
-    /// Номер предмета и его сущность, по порядку. Собирается один раз, при первом входе в редактор.
-    spots: Vec<(u32, Entity)>,
     bodies: HashMap<usize, Body>,
     /// Вещь и её номер среди препятствий.
     blocks: HashMap<usize, u32>,
@@ -54,12 +48,6 @@ pub struct Stage {
     lines: Option<(Entity, Handle<Mesh>)>,
     /// Что сейчас обведено.
     drawn: Vec<[f32; 3]>,
-}
-impl Stage {
-    fn of(&self, place: u32) -> impl Iterator<Item = Entity> + '_ {
-        let a = self.spots.partition_point(|s| s.0 < place);
-        self.spots[a..].iter().take_while(move |s| s.0 == place).map(|s| s.1)
-    }
 }
 
 pub fn prepare(mut commands: Commands, ed: Res<Editor>, sights: Res<Sights>, looks: Res<Looks>, mut stage: ResMut<Stage>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<MarkLook>>) {
@@ -77,20 +65,15 @@ pub fn prepare(mut commands: Commands, ed: Res<Editor>, sights: Res<Sights>, loo
 
 #[allow(clippy::too_many_arguments)]
 pub fn mirror(
-    mode: Res<Mode>,
     mut ed: ResMut<Editor>,
     mut stage: ResMut<Stage>,
     mut planter: Planter,
-    all: Query<(Entity, &Spot)>,
+    mut veil: ResMut<Veil>,
     mut bodies: Query<(&mut Transform, &mut Visibility), Without<Eye>>,
     (mut portraits, mut land, mut convoy, mut wild): (ResMut<Portraits>, ResMut<Land>, ResMut<Convoy>, ResMut<Wild>),
     (mut lamps, mut refill, mut sights, mut big, wires): (ResMut<Lamps>, ResMut<Refill>, ResMut<Sights>, ResMut<Big>, Res<crate::far::Wires>),
 ) {
     let stage = &mut *stage;
-    if stage.spots.is_empty() && *mode == Mode::Edit {
-        stage.spots = all.iter().map(|(e, s)| (s.0, e)).collect();
-        stage.spots.sort_unstable();
-    }
     let still = !ed.desk.moving();
     if ed.desk.fresh.is_empty() && ed.desk.wiped.is_empty() && ed.desk.goods.fresh.is_empty() && (stage.late.is_empty() || !still) {
         return;
@@ -100,12 +83,7 @@ pub fn mirror(
     let desk = &mut ed.desk;
 
     for (place, off) in std::mem::take(&mut desk.wiped) {
-        let want = if off { Visibility::Hidden } else { Visibility::Inherited };
-        for e in stage.of(place) {
-            if let Ok((_, mut v)) = bodies.get_mut(e) {
-                v.set_if_neq(want);
-            }
-        }
+        if off { veil.wiped.insert(place) } else { veil.wiped.remove(&place) };
         portraits.hide(&planter.world.layout, place, off);
     }
 
@@ -113,7 +91,7 @@ pub fn mirror(
         let r = &desk.recs[i];
         match r.what {
             What::Model => {
-                model(desk, i, stage, &mut planter, &mut bodies);
+                model(desk, i, stage, &mut planter, &mut veil, &mut bodies);
                 if desk.recs[i].cls == "tree" {
                     stage.late.insert(i);
                 }
@@ -181,49 +159,41 @@ fn place(desk: &Desk, i: usize) -> Place {
     Place { pos: [r.now.x as f32, r.y as f32, r.now.z as f32], yaw: r.now.ry as f32, scale: r.now.s.map(|v| v as f32), pitch: r.now.pitch as f32, tint: r.tint }
 }
 
-/// Сущности модели: свои с карты двигаются, для другого варианта ставятся новые.
-fn model(desk: &Desk, i: usize, stage: &mut Stage, planter: &mut Planter, all: &mut Query<(&mut Transform, &mut Visibility), Without<Eye>>) {
+/// Сущности модели: двигаются вместе с записью, для другого варианта ставятся новые.
+fn model(desk: &Desk, i: usize, stage: &mut Stage, planter: &mut Planter, veil: &mut ResMut<Veil>, all: &mut Query<(&mut Transform, &mut Visibility), Without<Eye>>) {
     let r = &desk.recs[i];
-    if !stage.bodies.contains_key(&i) {
-        let base = r.tie.map_or(Vec::new(), |p| stage.of(p).collect());
-        let first = r.tie.filter(|_| !base.is_empty()).map_or(String::new(), |p| planter.world.layout.kind(p as usize).file.clone());
-        stage.bodies.insert(i, Body { first, base, ..default() });
-    }
-    let b = stage.bodies.get_mut(&i).expect("только что положили");
-    let world = &planter.world;
-    let want = world.models.closest(&r.id, &r.now.look, &r.cls).filter(|_| r.live()).map(|m| (m.file.clone(), m.cls.clone()));
+    let b = stage.bodies.entry(i).or_insert_with(|| {
+        if let Some(place) = r.tie {
+            veil.own.insert(place);
+        }
+        Body::default()
+    });
+    let want = planter.world.models.closest(&r.id, &r.now.look, &r.cls).filter(|_| r.live()).map(|m| (m.file.clone(), m.cls.clone()));
     let p = place(desk, i);
     let t = transform(&p);
-    let mut show = |list: &[Entity], on: bool| {
-        for e in list {
-            if let Ok((mut now, mut v)) = all.get_mut(*e) {
-                if on {
-                    now.set_if_neq(t);
-                }
-                v.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
-            }
-        }
-    };
-    let first = want.as_ref().is_some_and(|w| w.0 == b.first);
-    show(&b.base, first);
     match want {
-        Some((file, cls)) if !first => {
-            if b.file == file && !b.own.is_empty() {
-                show(&b.own, true);
-                return;
-            }
+        Some((file, cls)) if b.file != file || b.own.is_empty() => {
             for e in b.own.drain(..) {
                 planter.commands.entity(e).despawn();
             }
             b.own = planter.plant(&file, &cls, &p);
             b.file = file;
         }
-        _ if r.dead => {
+        None if r.dead => {
             for e in b.own.drain(..) {
                 planter.commands.entity(e).despawn();
             }
         }
-        _ => show(&b.own, false),
+        want => {
+            for e in &b.own {
+                if let Ok((mut now, mut v)) = all.get_mut(*e) {
+                    if want.is_some() {
+                        now.set_if_neq(t);
+                    }
+                    v.set_if_neq(if want.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+                }
+            }
+        }
     }
 }
 

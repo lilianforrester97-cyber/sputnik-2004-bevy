@@ -4,25 +4,75 @@ use crate::{
     camera::Rig,
     drive::{Land, Player},
     light::{Detail, Skies},
+    props::Spot,
     ui::{Say, Settings},
 };
 use bevy::{
     diagnostic::DiagnosticsStore,
     prelude::*,
-    render::{occlusion_culling::OcclusionCulling, renderer::{RenderAdapterInfo, RenderDevice}},
+    render::{
+        Render, RenderApp, RenderSystems as At,
+        occlusion_culling::OcclusionCulling,
+        renderer::{RenderAdapterInfo, RenderDevice},
+    },
 };
 use sputnik_core::{
     save::Trees,
     sky::{Env, Weather},
 };
-use std::{collections::BTreeMap, fmt::Write, path::PathBuf, time::Instant};
+use std::{
+    collections::BTreeMap,
+    fmt::Write,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 
 pub struct ProbePlugin;
 impl Plugin for ProbePlugin {
     fn build(&self, app: &mut App) {
         let wanted = std::env::args().any(|a| a == "--probe");
         app.insert_resource(Probe { wanted, ..default() }).insert_resource(Main(Instant::now(), 0.0)).add_systems(First, begin).add_systems(Last, finish).add_systems(Update, run.after(crate::camera::Shoot));
+        let clock = Clock::default();
+        app.insert_resource(clock.clone());
+        let Some(r) = app.get_sub_app_mut(RenderApp) else { return };
+        r.insert_resource(clock).add_systems(
+            Render,
+            (
+                tick::<0>.before(At::ExtractCommands),
+                tick::<1>.after(At::PrepareMeshes).before(At::CreateViews),
+                tick::<2>.after(At::Specialize).before(At::PrepareViews),
+                tick::<3>.after(At::PrepareViews).before(At::Queue),
+                tick::<4>.after(At::Queue).before(At::PhaseSort),
+                tick::<5>.after(At::PhaseSort).before(At::Prepare),
+                tick::<6>.after(At::PrepareResourcesFlush).before(At::PrepareBindGroups),
+                tick::<7>.after(At::PrepareBindGroups).before(At::Render),
+                tick::<8>.after(At::Render).before(At::Cleanup),
+                tick::<9>.after(At::PostCleanup),
+            ),
+        );
     }
+}
+
+/// Отрезки кадра в потоке рисования, по порядку. Первый: поток стоит и ждёт, пока главный отдаст ему новый кадр.
+const PARTS: [&str; 10] = ["ждёт главный поток", "сетки", "виды", "кадр окна", "очереди", "сортировка", "буферы", "привязки", "запись и показ", "уборка"];
+/// Миллисекунды каждого отрезка в сумме, число кадров и последняя отметка.
+#[derive(Resource, Clone, Default)]
+struct Clock(Arc<Mutex<Lap>>);
+#[derive(Default)]
+struct Lap {
+    sum: [f64; PARTS.len()],
+    frames: u32,
+    last: Option<Instant>,
+}
+/// Отметка в конце отрезка N.
+fn tick<const N: usize>(clock: Res<Clock>) {
+    let Ok(mut c) = clock.0.lock() else { return };
+    let now = Instant::now();
+    if let Some(was) = c.last.replace(now) {
+        c.sum[N] += (now - was).as_secs_f64() * 1000.0;
+    }
+    c.frames += u32::from(N + 1 == PARTS.len());
 }
 
 /// Сколько занял главный поток в прошлом кадре, мс.
@@ -89,6 +139,7 @@ fn run(
     (card, device, main, windows): (Option<Res<RenderAdapterInfo>>, Option<Res<RenderDevice>>, Res<Main>, Query<&Window>),
     (mut p, mut pl, mut skies, mut rig): (ResMut<Probe>, ResMut<Player>, ResMut<Skies>, ResMut<Rig>),
     (mut settings, mut detail): (ResMut<Settings>, ResMut<Detail>),
+    (clock, here): (Res<Clock>, Query<(), With<Spot>>),
     mut suns: Query<&mut DirectionalLight>,
     eye: Single<Entity, With<Camera3d>>,
     mut say: MessageWriter<Say>,
@@ -121,6 +172,11 @@ fn run(
         Some((i, t)) => {
             let t = t + time.delta_secs_f64();
             p.at = Some((i, t));
+            if t <= REST
+                && let Ok(mut c) = clock.0.lock()
+            {
+                (c.sum, c.frames) = default();
+            }
             if t > REST {
                 p.frames.push(time.delta_secs_f64() * 1000.0);
                 p.main += main.1;
@@ -135,6 +191,11 @@ fn run(
             }
             if t > REST + LONG {
                 report(p, STEPS[i].0);
+                if let Ok(c) = clock.0.lock() {
+                    let list: Vec<String> = PARTS.iter().zip(c.sum).map(|(n, v)| format!("{n} {:.2}", v / c.frames.max(1) as f64)).collect();
+                    let _ = writeln!(p.text, "  поток рисования, мс: {}", list.join(", "));
+                }
+                let _ = writeln!(p.text, "  предметов вокруг, сущностей: {}", here.iter().count());
                 if let Some(mb) = device.as_deref().and_then(memory) {
                     let _ = writeln!(p.text, "  видеопамять, МБ: {mb}");
                 }
