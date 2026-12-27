@@ -1,0 +1,15 @@
+   Compiling yeslogic-fontconfig-sys v6.0.2
+   Compiling sputnik_core v0.1.0 (/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/crates/core)
+   Compiling fontique v0.11.1
+   Compiling parley v0.11.1
+   Compiling bevy_text v0.20.1
+   Compiling sputnik_draw v0.1.0 (/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/crates/draw)
+   Compiling sputnik_mixer v0.1.0 (/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/crates/mixer)
+   Compiling bevy_sprite v0.20.1
+   Compiling bevy_sprite_render v0.20.1
+   Compiling bevy_ui v0.20.1
+   Compiling bevy_ui_render v0.20.1
+   Compiling bevy_internal v0.20.1
+   Compiling bevy v0.20.1
+   Compiling sputnik v0.1.0 (/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/game)
+    Finished `play` profile [optimized] target(s) in 1m 50s

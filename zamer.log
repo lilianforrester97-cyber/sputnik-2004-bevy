@@ -1,0 +1,38 @@
+[2m2026-12-27T05:58:03.478769Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::xdisplay[0m[2m:[0m error setting XSETTINGS; Xft options won't reload automatically
+[2m2026-12-27T05:58:03.693351Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2026-12-27T05:58:03.693379Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+[2m2026-12-27T05:58:03.804273Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T05:58:03.804307Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T05:58:03.804877Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window СПУТНИК 2004, загрузка. WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт, M: карта, Enter: пересесть, B: прицеп, Esc: меню (63v0)
+[2m2026-12-27T05:58:03.805060Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::util::randr[0m[2m:[0m XRandR reported that the display's 0mm in size, which is certifiably insane
+[2m2026-12-27T05:58:03.805098Z[0m [32m INFO[0m [2mwinit::platform_impl::linux::x11::window[0m[2m:[0m Guessed window scale factor: 1
+[2m2026-12-27T05:58:03.809595Z[0m [32m INFO[0m [2msputnik::fleet[0m[2m:[0m стоят машин 42, прицепов 5, за 0.00 с
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+[2m2026-12-27T05:58:03.864038Z[0m [33m WARN[0m [2msputnik::audio[0m[2m:[0m Звука не будет, устройство не открылось: The requested audio device is not available. It may have been disconnected.
+[2m2026-12-27T05:58:03.874302Z[0m [32m INFO[0m [2msputnik::fauna[0m[2m:[0m зверей 159, сеток 961, за 0.02 с
+[2m2026-12-27T05:58:03.962603Z[0m [32m INFO[0m [2msputnik::car[0m[2m:[0m машин 19, сеток 190, за 0.09 с
+[2m2026-12-27T05:58:03.993617Z[0m [32m INFO[0m [2msputnik::cards[0m[2m:[0m портретов 103520, квадратов 2001
+[2m2026-12-27T05:58:04.030458Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m предметов в радиусе 200 м: 1227, сущностей на всю карту 5569, участков 452, моделей 116, за 0.0 с
+[2m2026-12-27T05:58:04.142682Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m вокруг камеры сущностей: 3506
+[2m2026-12-27T05:58:15.823553Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 1 из 11: старт
+[2m2026-12-27T05:58:22.310711Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 2 из 11: деревня
+[2m2026-12-27T05:58:25.349864Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m вокруг камеры сущностей: 1504
+[2m2026-12-27T05:58:28.478115Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 3 из 11: деревня ночью
+[2m2026-12-27T05:58:34.570930Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 4 из 11: перевал
+[2m2026-12-27T05:58:36.742841Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m вокруг камеры сущностей: 97
+[2m2026-12-27T05:58:39.711898Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 5 из 11: лесная дорога
+[2m2026-12-27T05:58:39.900974Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m вокруг камеры сущностей: 191
+[2m2026-12-27T05:58:44.892209Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 6 из 11: лес в дождь
+[2m2026-12-27T05:58:45.864484Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m вокруг камеры сущностей: 1
+[2m2026-12-27T05:58:50.026748Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 7 из 11: лес
+[2m2026-12-27T05:58:55.043932Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 8 из 11: лес, без теней
+[2m2026-12-27T05:59:00.278019Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 9 из 11: лес, без травы
+[2m2026-12-27T05:59:05.334921Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 10 из 11: лес, без отсечения закрытого
+[2m2026-12-27T05:59:10.402226Z[0m [32m INFO[0m [2msputnik::probe[0m[2m:[0m замер 11 из 11: лес, самые лёгкие деревья

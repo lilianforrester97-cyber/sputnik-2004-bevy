@@ -1,0 +1,70 @@
+﻿ЗАМЕР СПУТНИК 2004 НА BEVY, сборка 0.1.0
+llvmpipe (LLVM 22.1.2, 256 bits) (Vulkan, Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)), окно 320×180, ядер 4
+графика Высокая, деревья Основные, трава Обычная, дальняя трава нет
+
+старт: 0 к/с, кадр 3243.51 мс, худший 1% 3285.83 мс, главный поток 8.18 мс
+  видеокарта, мс: main_opaque_pass_3d 2603.30, early prepass 180.64, main_transparent_pass_3d 72.09, ui 3.78, post 3.47, uniform_allocation 3.42, late prepass 2.61, bin_unpacking 2.22, mip_generation::early_downsample_depth 1.10, early_mesh_preprocessing 0.84, clustering 0.51, late_mesh_preprocessing 0.30, upscaling 0.22, per_view_shadow_pass 0.19
+  процессор, мс: main_transparent_pass_3d 0.35, post 0.14, early prepass 0.10, main_opaque_pass_3d 0.08, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.89, сетки 10.71, виды 1.01, кадр окна 0.17, очереди 0.39, сортировка 0.05, буферы 39.90, привязки 4.37, запись и показ 726.63, уборка 0.06
+  предметов вокруг, сущностей: 3506
+  видеопамять, МБ: 398
+деревня: 0 к/с, кадр 3083.53 мс, худший 1% 3127.62 мс, главный поток 10.50 мс
+  видеокарта, мс: main_opaque_pass_3d 2594.23, early prepass 181.02, main_transparent_pass_3d 30.40, ui 3.95, uniform_allocation 3.67, post 3.54, bin_unpacking 2.30, late prepass 2.18, mip_generation::early_downsample_depth 1.16, early_mesh_preprocessing 0.82, clustering 0.58, late_mesh_preprocessing 0.29, upscaling 0.23, per_view_shadow_pass 0.19
+  процессор, мс: main_transparent_pass_3d 0.39, post 0.15, early prepass 0.11, main_opaque_pass_3d 0.09, late prepass 0.04, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.90, сетки 9.95, виды 0.94, кадр окна 0.16, очереди 0.36, сортировка 0.05, буферы 36.96, привязки 4.35, запись и показ 914.44, уборка 0.06
+  предметов вокруг, сущностей: 1504
+  видеопамять, МБ: 397
+деревня ночью: 0 к/с, кадр 2031.10 мс, худший 1% 2046.49 мс, главный поток 12.80 мс
+  видеокарта, мс: main_opaque_pass_3d 1795.84, early prepass 67.83, main_transparent_pass_3d 56.02, late prepass 9.00, ui 4.84, post 3.49, uniform_allocation 3.28, bin_unpacking 2.23, mip_generation::early_downsample_depth 1.15, early_mesh_preprocessing 0.69, clustering 0.52, upscaling 0.23, late_mesh_preprocessing 0.22, per_view_shadow_pass 0.18
+  процессор, мс: main_transparent_pass_3d 0.34, post 0.15, early prepass 0.09, main_opaque_pass_3d 0.07, late prepass 0.04, clustering 0.03
+  поток рисования, мс: ждёт главный поток 0.91, сетки 9.01, виды 1.03, кадр окна 0.16, очереди 0.47, сортировка 0.06, буферы 33.32, привязки 4.65, запись и показ 1032.35, уборка 0.06
+  предметов вокруг, сущностей: 1504
+  видеопамять, МБ: 398
+перевал: 1 к/с, кадр 734.53 мс, худший 1% 2171.81 мс, главный поток 7.82 мс
+  видеокарта, мс: main_opaque_pass_3d 596.74, main_transparent_pass_3d 39.56, early prepass 30.28, post 3.29, uniform_allocation 2.63, bin_unpacking 1.62, ui 1.49, mip_generation::early_downsample_depth 1.14, late prepass 0.82, clustering 0.51, early_mesh_preprocessing 0.47, auxiliary_views 0.33, upscaling 0.21, per_view_shadow_pass 0.18
+  процессор, мс: main_transparent_pass_3d 0.38, post 0.13, early prepass 0.08, main_opaque_pass_3d 0.07, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.90, сетки 7.38, виды 0.89, кадр окна 0.15, очереди 0.45, сортировка 0.06, буферы 27.19, привязки 4.43, запись и показ 971.00, уборка 0.06
+  предметов вокруг, сущностей: 97
+  видеопамять, МБ: 398
+лесная дорога: 1 к/с, кадр 959.59 мс, худший 1% 1034.41 мс, главный поток 7.70 мс
+  видеокарта, мс: main_opaque_pass_3d 830.53, main_transparent_pass_3d 48.02, early prepass 34.93, post 3.46, uniform_allocation 2.42, bin_unpacking 1.52, mip_generation::early_downsample_depth 1.08, ui 0.63, clustering 0.56, early_mesh_preprocessing 0.42, upscaling 0.21, late_mesh_preprocessing 0.21, per_view_shadow_pass 0.19, sparse buffer updates 0.12
+  процессор, мс: main_transparent_pass_3d 0.39, post 0.14, early prepass 0.07, main_opaque_pass_3d 0.06, late prepass 0.03, clustering 0.02, ui 0.02
+  поток рисования, мс: ждёт главный поток 0.93, сетки 0.86, виды 0.39, кадр окна 0.19, очереди 0.24, сортировка 0.07, буферы 2.56, привязки 3.01, запись и показ 951.08, уборка 0.06
+  предметов вокруг, сущностей: 191
+  видеопамять, МБ: 398
+лес в дождь: 2 к/с, кадр 416.27 мс, худший 1% 1030.88 мс, главный поток 7.68 мс
+  видеокарта, мс: main_opaque_pass_3d 313.36, main_transparent_pass_3d 25.43, early prepass 15.06, post 3.65, ui 2.61, uniform_allocation 2.36, bin_unpacking 1.57, mip_generation::early_downsample_depth 1.21, clustering 0.54, early_mesh_preprocessing 0.43, upscaling 0.24, per_view_shadow_pass 0.18, late_mesh_preprocessing 0.17, sparse buffer updates 0.11
+  процессор, мс: main_transparent_pass_3d 0.38, post 0.14, early prepass 0.07, main_opaque_pass_3d 0.06, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.87, сетки 0.72, виды 0.27, кадр окна 0.12, очереди 0.16, сортировка 0.05, буферы 2.47, привязки 3.32, запись и показ 408.19, уборка 0.05
+  предметов вокруг, сущностей: 1
+  видеопамять, МБ: 398
+лес: 3 к/с, кадр 311.82 мс, худший 1% 340.81 мс, главный поток 6.08 мс
+  видеокарта, мс: main_opaque_pass_3d 239.39, early prepass 11.99, post 3.56, uniform_allocation 2.51, bin_unpacking 1.50, late_mesh_preprocessing 1.42, main_transparent_pass_3d 1.41, mip_generation::early_downsample_depth 1.15, ui 0.59, clustering 0.51, early_mesh_preprocessing 0.42, upscaling 0.21, per_view_shadow_pass 0.18, sparse buffer updates 0.10
+  процессор, мс: main_transparent_pass_3d 0.35, post 0.13, early prepass 0.08, main_opaque_pass_3d 0.06, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.82, сетки 0.70, виды 0.19, кадр окна 0.12, очереди 0.06, сортировка 0.04, буферы 2.23, привязки 3.22, запись и показ 304.39, уборка 0.06
+  предметов вокруг, сущностей: 1
+  видеопамять, МБ: 398
+лес, без теней: 4 к/с, кадр 285.69 мс, худший 1% 322.01 мс, главный поток 5.96 мс
+  видеокарта, мс: main_opaque_pass_3d 219.85, early prepass 12.11, post 3.56, uniform_allocation 2.39, bin_unpacking 1.47, main_transparent_pass_3d 1.31, mip_generation::early_downsample_depth 1.10, ui 0.59, clustering 0.50, early_mesh_preprocessing 0.37, upscaling 0.21, late_mesh_preprocessing 0.13, sparse buffer updates 0.10, late prepass 0.08
+  процессор, мс: main_transparent_pass_3d 0.34, post 0.13, early prepass 0.07, main_opaque_pass_3d 0.06, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.81, сетки 0.69, виды 0.15, кадр окна 0.11, очереди 0.06, сортировка 0.04, буферы 2.20, привязки 3.10, запись и показ 278.60, уборка 0.05
+  предметов вокруг, сущностей: 1
+  видеопамять, МБ: 382
+лес, без травы: 3 к/с, кадр 296.09 мс, худший 1% 340.22 мс, главный поток 6.35 мс
+  видеокарта, мс: main_opaque_pass_3d 223.77, early prepass 12.81, post 3.50, uniform_allocation 2.18, bin_unpacking 1.44, main_transparent_pass_3d 1.29, mip_generation::early_downsample_depth 1.15, ui 0.59, clustering 0.52, early_mesh_preprocessing 0.40, upscaling 0.21, late_mesh_preprocessing 0.18, per_view_shadow_pass 0.17, sparse buffer updates 0.09
+  процессор, мс: main_transparent_pass_3d 0.35, post 0.12, early prepass 0.07, main_opaque_pass_3d 0.05, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.80, сетки 0.69, виды 0.18, кадр окна 0.11, очереди 0.06, сортировка 0.03, буферы 2.15, привязки 3.14, запись и показ 288.87, уборка 0.06
+  предметов вокруг, сущностей: 1
+  видеопамять, МБ: 396
+лес, без отсечения закрытого: 3 к/с, кадр 296.69 мс, худший 1% 329.04 мс, главный поток 5.69 мс
+  видеокарта, мс: main_opaque_pass_3d 235.06, early prepass 11.83, post 3.54, uniform_allocation 2.52, bin_unpacking 1.53, main_transparent_pass_3d 1.36, mip_generation::early_downsample_depth 1.08, ui 0.61, clustering 0.51, early_mesh_preprocessing 0.39, upscaling 0.22, per_view_shadow_pass 0.20, late_mesh_preprocessing 0.16, sparse buffer updates 0.11
+  процессор, мс: main_transparent_pass_3d 0.33, post 0.13, early prepass 0.07, main_opaque_pass_3d 0.06, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.77, сетки 0.66, виды 0.18, кадр окна 0.11, очереди 0.06, сортировка 0.04, буферы 2.01, привязки 3.18, запись и показ 289.61, уборка 0.06
+  предметов вокруг, сущностей: 1
+  видеопамять, МБ: 397
+лес, самые лёгкие деревья: 3 к/с, кадр 306.21 мс, худший 1% 338.16 мс, главный поток 5.63 мс
+  видеокарта, мс: main_opaque_pass_3d 234.68, early prepass 11.35, post 3.53, uniform_allocation 2.46, bin_unpacking 1.49, main_transparent_pass_3d 1.33, mip_generation::early_downsample_depth 1.04, ui 0.58, clustering 0.49, early_mesh_preprocessing 0.41, upscaling 0.20, per_view_shadow_pass 0.17, late_mesh_preprocessing 0.12, sparse buffer updates 0.10
+  процессор, мс: main_transparent_pass_3d 0.35, post 0.13, early prepass 0.07, main_opaque_pass_3d 0.06, late prepass 0.03, clustering 0.02
+  поток рисования, мс: ждёт главный поток 0.81, сетки 0.67, виды 0.18, кадр окна 0.12, очереди 0.08, сортировка 0.04, буферы 4.75, привязки 3.13, запись и показ 296.35, уборка 0.06
+  предметов вокруг, сущностей: 1
+  видеопамять, МБ: 397

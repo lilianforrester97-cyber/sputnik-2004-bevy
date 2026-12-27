@@ -1,0 +1,33 @@
+[2m2026-12-27T06:00:35.187926Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::xdisplay[0m[2m:[0m error setting XSETTINGS; Xft options won't reload automatically
+[2m2026-12-27T06:00:35.211936Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2026-12-27T06:00:35.211967Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+[2m2026-12-27T06:00:35.244927Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T06:00:35.244960Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T06:00:35.245401Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window СПУТНИК 2004, загрузка. WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт, M: карта, Enter: пересесть, B: прицеп, Esc: меню (63v0)
+[2m2026-12-27T06:00:35.245568Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::util::randr[0m[2m:[0m XRandR reported that the display's 0mm in size, which is certifiably insane
+[2m2026-12-27T06:00:35.245607Z[0m [32m INFO[0m [2mwinit::platform_impl::linux::x11::window[0m[2m:[0m Guessed window scale factor: 1
+[2m2026-12-27T06:00:35.252845Z[0m [32m INFO[0m [2msputnik::fleet[0m[2m:[0m стоят машин 42, прицепов 5, за 0.01 с
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+[2m2026-12-27T06:00:35.292005Z[0m [33m WARN[0m [2msputnik::audio[0m[2m:[0m Звука не будет, устройство не открылось: The requested audio device is not available. It may have been disconnected.
+[2m2026-12-27T06:00:35.315317Z[0m [32m INFO[0m [2msputnik::fauna[0m[2m:[0m зверей 159, сеток 961, за 0.02 с
+[2m2026-12-27T06:00:35.401230Z[0m [32m INFO[0m [2msputnik::car[0m[2m:[0m машин 19, сеток 190, за 0.08 с
+[2m2026-12-27T06:00:35.431251Z[0m [32m INFO[0m [2msputnik::cards[0m[2m:[0m портретов 103520, квадратов 2001
+[2m2026-12-27T06:00:35.501557Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m предметов в радиусе 400 м: 5866, сущностей на всю карту 27278, участков 1728, моделей 258, за 0.1 с
+[2m2026-12-27T06:00:35.605496Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 1, 0 с, шейдеров в работе 18446744073709551615
+[2m2026-12-27T06:00:35.606732Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m вокруг камеры сущностей: 602
+[2m2026-12-27T06:00:36.398268Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 11, 1 с, шейдеров в работе 90
+[2m2026-12-27T06:00:36.633239Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 21, 1 с, шейдеров в работе 72
+[2m2026-12-27T06:00:37.012939Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 31, 1 с, шейдеров в работе 55
+[2m2026-12-27T06:00:37.418067Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 41, 2 с, шейдеров в работе 36
+[2m2026-12-27T06:00:37.983794Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 51, 2 с, шейдеров в работе 10
+[2m2026-12-27T06:00:39.405332Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m снимок на кадре 54, 4 с
+[2m2026-12-27T06:00:39.405534Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m видеопамять 453 МБ
+[2m2026-12-27T06:00:42.740908Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to shots/menu.png
+память 1740428 КБ

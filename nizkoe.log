@@ -1,0 +1,30 @@
+[2m2026-12-27T06:00:26.948029Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::xdisplay[0m[2m:[0m error setting XSETTINGS; Xft options won't reload automatically
+[2m2026-12-27T06:00:26.971744Z[0m [32m INFO[0m [2mbevy_render::renderer[0m[2m:[0m AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, device_pci_bus_id: "", driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan, subgroup_min_size: 8, subgroup_max_size: 8, transient_saves_memory: Some(false), limit_bucket: None }
+[2m2026-12-27T06:00:26.971774Z[0m [33m WARN[0m [2mbevy_render::renderer[0m[2m:[0m The selected adapter is using a driver that only supports software rendering. This is likely to be very slow. See https://bevy.org/learn/errors/b0006/
+[2m2026-12-27T06:00:27.005487Z[0m [32m INFO[0m [2mbevy_pbr::cluster[0m[2m:[0m GPU clustering is supported on this device.
+[2m2026-12-27T06:00:27.005526Z[0m [32m INFO[0m [2mbevy_render::batching::gpu_preprocessing[0m[2m:[0m GPU preprocessing is fully supported on this device.
+[2m2026-12-27T06:00:27.006014Z[0m [32m INFO[0m [2mbevy_winit::system[0m[2m:[0m Creating new window СПУТНИК 2004, загрузка. WASD: езда, пробел: ручник, C: камера, R: на дорогу, T: время, G: погода, L: фары, I: полёт, M: карта, Enter: пересесть, B: прицеп, Esc: меню (63v0)
+[2m2026-12-27T06:00:27.008477Z[0m [33m WARN[0m [2mwinit::platform_impl::linux::x11::util::randr[0m[2m:[0m XRandR reported that the display's 0mm in size, which is certifiably insane
+[2m2026-12-27T06:00:27.008522Z[0m [32m INFO[0m [2mwinit::platform_impl::linux::x11::window[0m[2m:[0m Guessed window scale factor: 1
+[2m2026-12-27T06:00:27.012285Z[0m [32m INFO[0m [2msputnik::fleet[0m[2m:[0m стоят машин 42, прицепов 5, за 0.00 с
+ALSA lib confmisc.c:855:(parse_card) [error.core] cannot find card '0'
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) [error.core] error evaluating strings
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) [error.core] error evaluating name
+ALSA lib conf.c:5211:(_snd_config_evaluate) [error.core] function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5734:(snd_config_expand) [error.core] Evaluate error: No such file or directory
+ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) [error.pcm] Unknown PCM default
+[2m2026-12-27T06:00:27.055044Z[0m [33m WARN[0m [2msputnik::audio[0m[2m:[0m Звука не будет, устройство не открылось: The requested audio device is not available. It may have been disconnected.
+[2m2026-12-27T06:00:27.077513Z[0m [32m INFO[0m [2msputnik::fauna[0m[2m:[0m зверей 159, сеток 961, за 0.02 с
+[2m2026-12-27T06:00:27.169246Z[0m [32m INFO[0m [2msputnik::car[0m[2m:[0m машин 19, сеток 190, за 0.09 с
+[2m2026-12-27T06:00:27.200008Z[0m [32m INFO[0m [2msputnik::cards[0m[2m:[0m портретов 103520, квадратов 2001
+[2m2026-12-27T06:00:27.246022Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m предметов в радиусе 300 м: 3335, сущностей на всю карту 15357, участков 1046, моделей 199, за 0.0 с
+[2m2026-12-27T06:00:27.355599Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 1, 0 с, шейдеров в работе 18446744073709551615
+[2m2026-12-27T06:00:27.356686Z[0m [32m INFO[0m [2msputnik::props[0m[2m:[0m вокруг камеры сущностей: 3142
+[2m2026-12-27T06:00:28.962535Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 11, 2 с, шейдеров в работе 41
+[2m2026-12-27T06:00:29.311784Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m кадр 21, 2 с, шейдеров в работе 12
+[2m2026-12-27T06:00:33.709162Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m снимок на кадре 24, 6 с
+[2m2026-12-27T06:00:33.709384Z[0m [32m INFO[0m [2msputnik[0m[2m:[0m видеопамять 389 МБ
+[2m2026-12-27T06:00:34.276214Z[0m [32m INFO[0m [2mbevy_render::view::window::screenshot[0m[2m:[0m Screenshot saved to shots/nizkoe.png
+память 1763760 КБ

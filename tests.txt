@@ -1,0 +1,326 @@
+   Compiling proc-macro2 v1.0.112
+   Compiling serde_core v1.0.230
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+   Compiling smallvec v1.16.7
+   Compiling once_cell v1.21.4
+   Compiling foldhash v0.2.0
+   Compiling quote v1.0.47
+   Compiling syn v3.0.10
+   Compiling synstructure v0.14.0
+   Compiling serde_derive v1.0.230
+   Compiling zerofrom-derive v0.1.8
+   Compiling bytemuck_derive v1.12.1
+   Compiling zerofrom v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling bytemuck v1.25.2
+   Compiling font-types v0.12.7
+   Compiling yoke v0.8.4
+   Compiling read-fonts v0.47.0
+   Compiling sputnik_core v0.1.0 (/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/crates/core)
+   Compiling sputnik_mixer v0.1.0 (/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/crates/mixer)
+   Compiling skrifa v0.50.0
+   Compiling swash v0.2.11
+   Compiling sputnik_draw v0.1.0 (/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/crates/draw)
+    Finished `play` profile [optimized] target(s) in 30.28s
+     Running unittests src/lib.rs (target/play/build/sputnik_core/36b09ae6f219ca07/out/sputnik_core-36b09ae6f219ca07)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cars.rs (target/play/build/sputnik_core/7d6b59298586dce1/out/cars-7d6b59298586dce1)
+
+running 1 test
+bmw-e34-touring  "flat"  расхождение 2.8e-14 на 7.0 с, посчитано за 606.546µs
+vaz-2107         "flat"  расхождение 1.8e-14 на 9.0 с, посчитано за 641.489µs
+niva             "flat"  расхождение 2.8e-14 на 8.0 с, посчитано за 628.439µs
+uaz469           "flat"  расхождение 1.8e-14 на 9.2 с, посчитано за 613.156µs
+volga            "flat"  расхождение 4.3e-14 на 8.5 с, посчитано за 633.267µs
+vaz2109          "flat"  расхождение 7.1e-14 на 9.8 с, посчитано за 611.494µs
+mosk2141         "flat"  расхождение 3.9e-14 на 9.8 с, посчитано за 617.252µs
+oka              "flat"  расхождение 4.3e-14 на 9.8 с, посчитано за 599.946µs
+mark2            "flat"  расхождение 1.4e-14 на 9.8 с, посчитано за 631.744µs
+buhanka          "flat"  расхождение 9.6e-14 на 9.2 с, посчитано за 614.698µs
+gazelle          "flat"  расхождение 1.4e-14 на 8.8 с, посчитано за 608.068µs
+paz3205          "flat"  расхождение 4.3e-14 на 9.8 с, посчитано за 614.918µs
+zil130           "flat"  расхождение 4.3e-14 на 8.5 с, посчитано за 607.237µs
+ural4320         "flat"  расхождение 7.1e-15 на 7.2 с, посчитано за 800.099µs
+kamaz5410        "flat"  расхождение 7.1e-15 на 9.2 с, посчитано за 792.877µs
+mtz82            "flat"  расхождение 3.6e-15 на 4.2 с, посчитано за 612.465µs
+uralmoto         "flat"  расхождение 7.1e-15 на 8.0 с, посчитано за 687.789µs
+izh              "flat"  расхождение 2.8e-14 на 8.2 с, посчитано за 634.789µs
+bmw-e34-touring      40  расхождение 7.8e-11 на 17.8 с, посчитано за 41.823502ms
+bmw-e34-touring    2300  расхождение 1.1e-12 на 15.8 с, посчитано за 32.397938ms
+niva               5200  расхождение 3.3e-10 на 17.8 с, посчитано за 36.837473ms
+niva             "flat" с прицепом расхождение 1.1e-13 на 11.5 с, посчитано за 1.848472ms
+test physics_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/editor.rs (target/play/build/sputnik_core/a771beff29c604d6/out/editor-a771beff29c604d6)
+
+running 4 tests
+test ready_variants_only ... ok
+test the_mouse_finds_things ... ok
+шагов 64, записей было 81, принадлежностей 17053, не вернулось 23
+test fifty_steps_and_back ... ok
+записей 7, принадлежностей 17033 и 17033, отличий 0
+test saved_and_started_again ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running tests/edits.rs (target/play/build/sputnik_core/59502d7d2332749c/out/edits-59502d7d2332749c)
+
+running 6 tests
+нет файла владельца: KARTA=путь
+test owners_file ... ok
+test there_and_back ... ok
+моделей 477, худшая коробка (1.5695800783532832e-6, "relay_mast-1-3155afef.glb")
+test bounds_and_guess ... ok
+test village_wires ... ok
+владелец: найдено 73, пропало 0, худшее расхождение 3.9e-5
+у границы сантиметра 6961, нашлось 6961, пропало 0
+test every_place_is_found ... ok
+поверх: найдено 23, пропало 1, худшее расхождение 3.1e-4
+test same_as_the_game ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/fleet.rs (target/play/build/sputnik_core/65e0ba462bd027ac/out/fleet-65e0ba462bd027ac)
+
+running 2 tests
+расстановка за 10.651486ms
+рождение: зверей 159, наибольшее расхождение 5.0e-6 (зверь 91, число 5: Rust 1.00162500503473, игра 1.00163)
+расстановка за 11.692308ms
+стоят: машин 42, прицепов 5, наибольшее расхождение 5.0e-6 (стоящая 21 buhanka, число 7: Rust 0.0007549999269026442, игра 0.00075)
+поведение за 320 с: сравнений 1331, расхождение 5.0e-5 (объезд 1, 10 с, зверь 48 chicken, число 2: Rust 3.487649951122772, игра 3.4876); место и поворот 5.0e-5 (объезд 5, 30 с, зверь 65 goose, поворот: Rust -0.15344998872847987, игра -0.1534); орлы 5.0e-6; других кадров 0 из 1331; шаг 5 мкс, кадров в цикле [18, 10, 1]
+test fauna_matches ... ok
+trakt: 300 с, наибольшее расхождение 5.0e-6 (trakt, 276 с, машина 8 bmw-e34-touring, число 16: Rust -0.00013500013235380175, игра -0.00014), шаг 9.1 мкс
+zator: 150 с, наибольшее расхождение 5.0e-6 (zator, 12 с, машина 0 uaz469, число 4: Rust 10.56442500000002, игра 10.56443), шаг 8.4 мкс
+navstrechu: 120 с, наибольшее расхождение 5.0e-6 (zator, 12 с, машина 0 uaz469, число 4: Rust 10.56442500000002, игра 10.56443), шаг 8.1 мкс
+les: 150 с, наибольшее расхождение 5.0e-6 (zator, 12 с, машина 0 uaz469, число 4: Rust 10.56442500000002, игра 10.56443), шаг 7.3 мкс
+derevnya: 120 с, наибольшее расхождение 5.0e-6 (zator, 12 с, машина 0 uaz469, число 4: Rust 10.56442500000002, игра 10.56443), шаг 7.4 мкс
+удары: наибольшее расхождение 2.6e-5 (удары, 58.0 с, число 6: Rust -0.4524961816293242, игра -0.45247)
+пересадка и сцепка: наибольшее расхождение 5.0e-6 (прокатился, число 8: Rust -0.00048501753083087505, игра -0.00049)
+obezd: 120 с, наибольшее расхождение 5.0e-6 (zator, 12 с, машина 0 uaz469, число 4: Rust 10.56442500000002, игра 10.56443), шаг 8.4 мкс
+обороты для звука: 5.0e-6 (les, 141 с, машина 0 buhanka, число 19: Rust 0.01962499977111375, игра 0.01962)
+test fleet_matches ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+
+     Running tests/golden.rs (target/play/build/sputnik_core/1b824f97df2825e7/out/golden-1b824f97df2825e7)
+
+running 4 tests
+test random_is_bit_exact ... ok
+test noise_is_exact ... ok
+test water_matches ... ok
+test layout_opens_and_every_model_exists ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/lawn.rs (target/play/build/sputnik_core/2bf93997c00761cc/out/lawn-2bf93997c00761cc)
+
+running 1 test
+трава: кустов 6001, наибольшее расхождение 6.1003491282463074e-5, квадрат 129, -4, густой true, куст 1134, число 0: Rust 1550.7521361988038, игра 1550.7520751953125, место [1550.7521361988038, 3.6712673790181087, -43.10839422047138]
+test lawn_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests/map.rs (target/play/build/sputnik_core/1a32f01cdce567cc/out/map-1a32f01cdce567cc)
+
+running 1 test
+карта построена за 226.280134ms
+рельеф: наибольшее расхождение 1.1368683772161603e-13 base -1835.5835398007184 921.9948929548264: Rust 313.4429632642655, игра 313.44296326426536
+дороги: наибольшее расхождение 4.547473508864641e-13 длина old: Rust 2378.9200979906846, игра 2378.920097990685
+земля: наибольшее расхождение 2.842170943040401e-14 209.23100436501122 432.6411620305706: Rust 70.63063600143404, игра 70.63063600143401
+сетка: наибольшее расхождение 1.4210854715202004e-14 166.93698871448757 411.06373761042835: Rust 64.74756642264155, игра 64.74756642264157
+под колесом: наибольшее расхождение 9.094947017729282e-13 вдоль -791.4976938884294 -158.83089365557035: Rust 2366.2095504184613, игра 2366.209550418462
+test map_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests/pads.rs (target/play/build/sputnik_core/c31dc66c516f2759/out/pads-c31dc66c516f2759)
+
+running 4 tests
+вершин 13707, байты отличаются у 0, не больше чем на 0, высота на 0e0
+test vertices_match_the_baked_terrain ... ok
+клеток 280684, за 0.42 с
+test the_grid_is_divided_as_baked ... ok
+запуск с новыми площадками за 0.77 с
+место 0: земля 5.1e-7, сетка 5.0e-7, под колесом 5.0e-7
+место 1: земля 5.0e-7, сетка 5.0e-7, под колесом 5.0e-7
+место 2: земля 5.0e-7, сетка 5.0e-7, под колесом 5.0e-7
+место 3: земля 5.1e-7, сетка 4.9e-7, под колесом 4.9e-7
+место 4: земля 5.0e-7, сетка 5.0e-7, под колесом 5.0e-7
+место 5: земля 5.0e-7, сетка 5.0e-7, под колесом 5.0e-7
+место 6: земля 5.0e-7, сетка 5.0e-7, под колесом 5.0e-7
+клеток 7905, в игре 7905, новых 627
+предметов рядом 1614, подвинулись по высоте 110 и у владельца 5, худший (3.2759765645096195e-5, "[\"larch\",1951.491891,-1124.358099,422.018679,0], у нас 422.0186462402344")
+предметов карты, под которыми земля ушла больше чем на 0,3 м: 10, самое большее на 1.1 м
+test nothing_moves_without_pads ... ok
+плиток 116, заменено 10
+вершин 8811: байт в байт 8811, на единицу 0, на две 0; треугольников 16891
+test same_ground_as_the_game ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.75s
+
+     Running tests/road.rs (target/play/build/sputnik_core/c2bbca0a930cd0dd/out/road-c2bbca0a930cd0dd)
+
+running 1 test
+test road_surface_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/save.rs (target/play/build/sputnik_core/798afbb33e1c69cc/out/save-798afbb33e1c69cc)
+
+running 3 tests
+test from_the_browser ... ok
+test there_and_back ... ok
+test broken ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/sky.rs (target/play/build/sputnik_core/3006e4fe221def20/out/sky-3006e4fe221def20)
+
+running 1 test
+сразу целевая погода: 1.1102230246251565e-16 sun_dir[0] в 3.1 ч, 0 с, "clear": Rust 0.5199540865035058, игра 0.5199540865035059
+30 минут хода: 9.122153788805645e-14 clouds[18] в 19.406666666656417 ч, 732.3999999998816 с, "clear": Rust 10.203851035573438, игра 10.203851035574369
+гроза: 1.626775953748635e-16 clouds[20] в 15 ч, 59.68333333333123 с, "storm": Rust -1397.6950846813738, игра -1397.6950846813736
+test sky_matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/play/build/sputnik_draw/29111d694035e66c/out/sputnik_draw-29111d694035e66c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pictures.rs (target/play/build/sputnik_draw/e08f1a7b2a2893d0/out/pictures-e08f1a7b2a2893d0)
+
+running 4 tests
+test glass_matches_browser ... ok
+/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/target/tmp/sun.png
+/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/target/tmp/dash-day.png
+/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/target/tmp/ink.png
+test sun_and_ink ... ok
+/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/target/tmp/dash-night.png
+test dash_needles ... ok
+большая карта: 140.135276ms
+/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/target/tmp/world.png
+вся местность для окошка: 8.822684ms
+окошко: 843.754µs
+/home/runner/work/sputnik-2004-bevy/sputnik-2004-bevy/target/tmp/chart.png
+в текстуру: 851.526µs, приборы 452x226
+test maps ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running unittests src/lib.rs (target/play/build/sputnik_mixer/a7dfabf0759e5697/out/sputnik_mixer-a7dfabf0759e5697)
+
+running 1 test
+свёртка: наибольшая ошибка 2.0861626e-7
+test fft::tests::reverb_is_convolution ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/behave.rs (target/play/build/sputnik_mixer/d90bc149cfbb4219/out/behave-d90bc149cfbb4219)
+
+running 9 tests
+test loudness_tables ... ok
+самый глубокий провал между петлями -1.4 дБ, zil130 1133 об/мин
+test no_gaps_between_loops ... ok
+мотор 3000 об/мин: газ -21.1 дБ, без газа -23.7, пауза -43.1, меню -147.3, ползунок вдвое ниже -27.2, громкость ноль -180.0
+test loudness_behaves ... ok
+чужая машина: слева -1.3 дБ, справа 5.9 дБ, за 230 м 0e0, тон после разъезда 0.863 от прежнего
+test passing_car ... ok
+холостые: 48 кГц -29.42 дБ, 44,1 кГц -29.42 дБ, 96 кГц -29.41 дБ
+test other_rate_and_any_length ... ok
+автоусиление 3.91 дБ
+test press_table ... ok
+ bmw-e34-touring  1000 об/мин: по звуку 1000, +0.00 %
+ bmw-e34-touring  3000 об/мин: по звуку 3003, +0.10 %
+ bmw-e34-touring  6000 об/мин: по звуку 6000, +0.00 %
+        vaz-2107   900 об/мин: по звуку 901, +0.10 %
+        vaz-2107  2600 об/мин: по звуку 2597, -0.10 %
+        vaz-2107  4800 об/мин: по звуку 4800, +0.00 %
+             oka  1200 об/мин: по звуку 1202, +0.20 %
+             oka  2400 об/мин: по звуку 2405, +0.20 %
+             oka  3600 об/мин: по звуку 3593, -0.20 %
+        ural4320   700 об/мин: по звуку 700, +0.00 %
+        ural4320  1200 об/мин: по звуку 1202, +0.20 %
+        ural4320  2000 об/мин: по звуку 2000, +0.00 %
+        uralmoto  1100 об/мин: по звуку 1098, -0.20 %
+        uralmoto  2100 об/мин: по звуку 2100, +0.00 %
+        uralmoto  3900 об/мин: по звуку 3900, +0.00 %
+наибольшая ошибка тона 0.20 %, oka 1200
+test pitch_follows_rpm ... ok
+скачки оборотов: излом в 0.96 раза от ровного звука, gazelle (900.0, 0.0) -> (5200.0, 1.0)
+окно свёрнуто: излом 0.56 от ровного, потом 0e0; возврат 0.91
+test no_clicks ... ok
+всё сразу: 6.4 % одного ядра, самый долгий кусок 16,7 мс считался 2.74 мс, нот до 28, обращений к памяти 0
+test no_allocations_and_fast ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.83s
+
+     Running tests/render.rs (target/play/build/sputnik_mixer/7ac098127e8a2434/out/render-7ac098127e8a2434)
+
+running 2 tests
+отклик фильтров: наибольшая разница с браузером 6.873972360210701e-7 дБ
+test filters_match_browser ... ok
+      idle: громкость -28.5 дБ, пик 0.364, наибольшая разница кусков 0.002 дБ, ошибка отсчётов тише звука на 37.0 дБ
+  full3000: громкость -20.7 дБ, пик 0.438, наибольшая разница кусков 0.008 дБ, ошибка отсчётов тише звука на 45.5 дБ
+ coast3000: громкость -22.2 дБ, пик 0.438, наибольшая разница кусков 0.009 дБ, ошибка отсчётов тише звука на 45.3 дБ
+  full6000: громкость -17.0 дБ, пик 0.580, наибольшая разница кусков 0.009 дБ, ошибка отсчётов тише звука на 42.3 дБ
+     sweep: громкость -19.6 дБ, пик 0.480, наибольшая разница кусков 0.011 дБ, ошибка отсчётов тише звука на 34.3 дБ
+     jumps: громкость -22.3 дБ, пик 0.364, наибольшая разница кусков 0.003 дБ, ошибка отсчётов тише звука на 26.1 дБ
+    gravel: громкость -20.3 дБ, пик 0.491, наибольшая разница кусков 0.005 дБ, ошибка отсчётов тише звука на 33.9 дБ
+      horn: громкость -22.0 дБ, пик 0.516, наибольшая разница кусков 0.067 дБ, ошибка отсчётов тише звука на 23.0 дБ
+     slide: громкость -18.5 дБ, пик 0.555, наибольшая разница кусков 0.012 дБ, ошибка отсчётов тише звука на 29.4 дБ
+     storm: громкость -17.5 дБ, пик 0.744, наибольшая разница кусков 0.009 дБ, ошибка отсчётов тише звука на 46.2 дБ
+  blizzard: громкость -22.6 дБ, пик 0.348, наибольшая разница кусков 0.055 дБ, ошибка отсчётов тише звука на 26.9 дБ
+      dawn: громкость -31.0 дБ, пик 0.152, наибольшая разница кусков 0.076 дБ, ошибка отсчётов тише звука на 52.3 дБ
+      meet: громкость -19.5 дБ, пик 0.770, наибольшая разница кусков 0.007 дБ, ошибка отсчётов тише звука на 38.7 дБ
+      swap: громкость -24.3 дБ, пик 0.377, наибольшая разница кусков 0.036 дБ, ошибка отсчётов тише звука на 23.7 дБ
+     chuya: громкость -31.5 дБ, пик 0.142, наибольшая разница кусков 0.007 дБ, ошибка отсчётов тише звука на 61.5 дБ
+     volna: громкость -32.0 дБ, пик 0.178, наибольшая разница кусков 0.044 дБ, ошибка отсчётов тише звука на 61.1 дБ
+     night: громкость -31.6 дБ, пик 0.116, наибольшая разница кусков 0.057 дБ, ошибка отсчётов тише звука на 50.5 дБ
+test scenes_match_browser ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.60s
+
+     Running tests/rules.rs (target/play/build/sputnik_mixer/6195ada8c92a8c21/out/rules-6195ada8c92a8c21)
+
+running 3 tests
+станция 0: нот 350, наибольшее расхождение 4.196501503507489e-10, станция 0, нота 47, число 1: Rust 10.543144975575567, игра 10.54314498
+станция 1: нот 821, наибольшее расхождение 4.003849120300166e-10, станция 1, нота 17, число 1: Rust 1.101382743440977, игра 1.101382743
+станция 2: нот 105, наибольшее расхождение 3.438881888081028e-10, станция 2, нота 12, число 1: Rust 10.002642676560209, игра 10.00264268
+test radio_matches ... ok
+синтез и записи: буферов 46, наибольшее расхождение 5.960464477539063e-8, dstart, пик: Rust 0.9069315195083618, игра 0.9069315791130066
+петли моторов: 72, наибольшее расхождение 1.1834729890634078e-7, vaz 1435.1, пик: Rust 1.0072834491729736, игра 1.0072835683822632
+test sounds_match ... ok
+формулы кадра: 90130 чисел в 3575 кадрах (67 с), наибольшее расхождение 4.922168436245442e-10, кадр 2799, other[8]: Rust 1.0123146205017217, игра 1.012314621
+разовые звуки: 437, наибольшее расхождение 4.914065891955933e-10, кадр 2675, Clunk, число 1: Rust 1.0109052835032344, игра 1.010905284
+test rules_match ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.24s
+
+   Doc-tests sputnik_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sputnik_draw
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sputnik_mixer
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
