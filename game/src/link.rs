@@ -29,12 +29,13 @@ pub fn cascades(far: f32) -> CascadeShadowConfig {
 
 fn picture(s: Res<ui::Settings>, mut detail: ResMut<Detail>, mut map: ResMut<DirectionalLightShadowMap>, mut suns: Query<&mut CascadeShadowConfig>, mut was: Local<Option<Quality>>) {
     let (grass, size, far) = numbers(s.quality);
-    let mut d = Detail { grass: if s.vista { grass.max(200.0) } else { grass }, thick: s.grass == Grass::Dense, blur: if s.vista { s.blur as f32 } else { 0.0 } };
+    let mut d = Detail { grass: if s.vista { grass.max(200.0) } else { grass }, thick: s.grass == Grass::Dense, blades: s.grass == Grass::Full, blur: if s.vista { s.blur as f32 } else { 0.0 } };
     // ключи запуска главнее
     let key = |k: &str| option(k).and_then(|v| v.parse::<f32>().ok());
     d.grass = key("--grass").unwrap_or(d.grass);
     d.blur = key("--blur").unwrap_or(d.blur);
     d.thick |= std::env::args().any(|a| a == "--thick");
+    d.blades |= std::env::args().any(|a| a == "--blades");
     detail.set_if_neq(d);
     if was.replace(s.quality) != Some(s.quality) {
         map.size = size;

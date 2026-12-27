@@ -262,7 +262,7 @@ fn carpets(d: &Detail, meshes: &mut Assets<Mesh>) -> Vec<Carpet> {
     let mut cross = |n: usize| meshes.add(blanks(n as u32 * 2, [-1.0, 1.0]));
     let new = |thick, plants, step, radius: f32, looks| Carpet { thick, plants, step, radius: radius as f64, looks, slabs: Vec::new(), free: Vec::new(), cells: HashMap::new(), at: None };
     let mut l = Vec::new();
-    if d.grass < 1.0 {
+    if d.grass < 1.0 || d.blades {
         return l;
     }
     let (plants, step) = if d.thick { (216, 1) } else { (108, 2) };
@@ -295,7 +295,7 @@ fn grow(
     mut buffers: ResMut<Assets<ShaderBuffer>>,
 ) {
     let m = &mut *m;
-    let same = |a: &Detail| a.grass == detail.grass && a.thick == detail.thick;
+    let same = |a: &Detail| a.grass == detail.grass && a.thick == detail.thick && a.blades == detail.blades;
     if !m.now.as_ref().is_some_and(same) {
         // режим сменили: вся трава сажается заново
         for e in m.carpets.iter().flat_map(|c| c.cells.values()).flat_map(|c| &c.entities) {

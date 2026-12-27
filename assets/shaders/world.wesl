@@ -155,6 +155,19 @@ fn point_lights(p: vec3f, n: vec3f) -> vec3f {
     return s;
 }
 
+// примятость под машиной и на её следу
+fn pressed(g: vec2f) -> vec3f {
+    var o = vec3f(0.);
+    if W.adv < .5 || distance(g, W.press[0].xy) > 40. { return o; }
+    for (var i = 0; i < 16; i++) {
+        let d = g - W.press[i].xy;
+        let l = length(d);
+        let q = W.press[i].z * (1. - sst(.80, 1.35, l));
+        if q > o.z { o = vec3f(d / (l + .05), q); }
+    }
+    return o;
+}
+
 // ---- живописные мазки и снег; g: место внутри модели, чтобы мазки не плыли по ветке ----
 fn paint(c0: vec3f, g: vec3f, a: f32, L: f32) -> vec3f {
     if L > 420. { return c0; }

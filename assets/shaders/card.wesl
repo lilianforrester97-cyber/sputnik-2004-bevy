@@ -4,7 +4,7 @@
 // check: VIEW_PROJECTION_PERSPECTIVE, GRASS
 // check: VIEW_PROJECTION_PERSPECTIVE, GRASS, ALPHA_TO_COVERAGE
 // check: VIEW_PROJECTION_PERSPECTIVE, GRASS, FLAT, ALPHA_TO_COVERAGE
-import super::world::{W, sst, ign, vn, air, cloud_shade, distant, snowy, gust};
+import super::world::{W, sst, ign, vn, air, cloud_shade, distant, snowy, gust, pressed};
 import super::lit::{lit, lit_open};
 import bevy_pbr::render::{mesh_functions, view_transformations::position_world_to_clip};
 
@@ -52,20 +52,6 @@ fn vertex(@builtin(instance_index) instance: u32, @location(0) v: vec3f) -> Out 
     o.position = position_world_to_clip(p);
     o.world = vec4f(p, cloud_shade(p));
     o.t = vec2f(c.b.x, fd);
-    return o;
-}
-
-@if(GRASS)
-// примятость под машиной и на её следу
-fn pressed(g: vec2f) -> vec3f {
-    var o = vec3f(0.);
-    if W.adv < .5 || distance(g, W.press[0].xy) > 40. { return o; }
-    for (var i = 0; i < 16; i++) {
-        let d = g - W.press[i].xy;
-        let l = length(d);
-        let q = W.press[i].z * (1. - sst(.80, 1.35, l));
-        if q > o.z { o = vec3f(d / (l + .05), q); }
-    }
     return o;
 }
 

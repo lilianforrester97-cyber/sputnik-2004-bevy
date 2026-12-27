@@ -21,6 +21,8 @@ const CARD: [u8; 5] = [0, 1, 2, 3, 0];
 pub struct Plant {
     pub pos: [f64; 3],
     pub card: u8,
+    /// Какой из двенадцати кустов стоит здесь в режиме «Травинками».
+    pub kind: u8,
     /// (cos, sin) поворота, умноженные на размер по горизонтали
     pub turn: [f64; 2],
     pub size: f64,
@@ -170,11 +172,13 @@ impl Lawn {
             } else if t > 0.93 {
                 g = 4;
             }
-            r.next(); // какой из вариантов вида: на карточках они одинаковые
+            // вариант вида: на карточках они одинаковые
+            let first: usize = KINDS[..g].iter().map(|k| k.0).sum();
+            let kind = first + (r.next() * KINDS[g].0 as f64).floor() as usize;
             let size = KINDS[g].1 * r.f(0.7, 1.25) * if lane { 0.42 } else if far < 8.0 { 0.72 } else { 1.0 };
             let a = r.f(0.0, 6.283);
             let k = size * 1.15;
-            out.push(Plant { pos: [x, h - 0.03, z], card: CARD[g], turn: [a.cos() * k, a.sin() * k], size, tint: r.f(0.82, 1.14) });
+            out.push(Plant { pos: [x, h - 0.03, z], card: CARD[g], kind: kind as u8, turn: [a.cos() * k, a.sin() * k], size, tint: r.f(0.82, 1.14) });
         }
         out
     }

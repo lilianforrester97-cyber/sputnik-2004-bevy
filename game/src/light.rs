@@ -25,13 +25,15 @@ pub struct Detail {
     pub grass: f32,
     /// очень густая трава вблизи
     pub thick: bool,
+    /// травинками вместо карточек
+    pub blades: bool,
     /// сила размытия дали; 0 значит режим выключен
     pub blur: f32,
 }
 impl Default for Detail {
     fn default() -> Self {
         let blur = option("--blur").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-        Detail { grass: option("--grass").and_then(|v| v.parse().ok()).unwrap_or(120.0), thick: option("--thick").is_some(), blur }
+        Detail { grass: option("--grass").and_then(|v| v.parse().ok()).unwrap_or(120.0), thick: option("--thick").is_some(), blades: false, blur }
     }
 }
 

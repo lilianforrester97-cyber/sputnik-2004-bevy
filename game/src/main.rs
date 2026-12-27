@@ -3,6 +3,7 @@
 //! cargo run -p sputnik -- [--radius 4000] [--assets папка] [--size 1280x720] [--novsync] [--shot кадр.png] [--place trakt:2300] [--drive 6] [--view far]
 //! radius: сколько метров вокруг старта заселять предметами; shot: снять кадр и выйти.
 mod audio;
+mod blades;
 mod camera;
 mod car;
 mod cards;
@@ -127,7 +128,7 @@ fn main() {
             .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() }),
     )
     .add_plugins((FrameTimeDiagnosticsPlugin::default(), look::LookPlugin, light::LightPlugin, post::PostPlugin, dome::DomePlugin))
-    .add_plugins((props::PropsPlugin, cards::CardsPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin, ui::UiPlugin))
+    .add_plugins((props::PropsPlugin, cards::CardsPlugin, blades::BladesPlugin, fx::FxPlugin, far::FarPlugin, drive::DrivePlugin, car::CarPlugin, camera::CameraPlugin, ui::UiPlugin))
     .insert_resource(ClearColor(Color::BLACK))
     .add_plugins((fleet::FleetPlugin, fauna::FaunaPlugin, audio::AudioPlugin, link::LinkPlugin, probe::ProbePlugin, edit::EditPlugin))
     .insert_resource(DirectionalLightShadowMap { size: 2048 })

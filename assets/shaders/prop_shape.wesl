@@ -1,5 +1,5 @@
 // lib: вершина предмета. Одна функция для кадра, глубины и теней, иначе по кронам пойдёт рябь.
-import super::world::{W, sst};
+import super::world::{W, sst, pressed, gust};
 import bevy_pbr::render::mesh_functions;
 
 struct Vertex {
@@ -27,6 +27,12 @@ fn place(v: Vertex) -> Placed {
     o.world = (M * vec4f(o.local, 1.)).xyz;
     o.org = M[3].xyz;
     o.tint = f32(mesh_functions::get_tag(v.instance_index) & 0xffffu) / 65535. + .5;
+@if(GRASS) {
+    // под колёсами трава лежит, порывы ветра высветляют её
+    o.local.y *= 1. - .84 * pressed(o.org.xz).z;
+    o.world = (M * vec4f(o.local, 1.)).xyz;
+    o.tint *= mix(1., .92 + .16 * gust(o.org.xz), W.adv);
+}
     // в картах теней ветра нет, как и в игре
 @if(!VIEW_PROJECTION_ORTHOGRAPHIC) {
     if v.ax.y > 0. {
@@ -38,6 +44,9 @@ fn place(v: Vertex) -> Placed {
         }
     }
 }
+@if(GRASS)
+    // к краю радиуса куст сжимается в ноль
+    o.world = mix(o.world, o.org, sst(W.grass * .72, W.grass, distance(o.org.xz, W.cam.xz)));
     return o;
 }
 

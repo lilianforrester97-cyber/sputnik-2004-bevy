@@ -649,8 +649,8 @@ fn driving(g: &mut Game, hit: &impl Fn(KeyCode) -> bool, button: &impl Fn(Gamepa
     if hit(KeyCode::KeyK) {
         g.set(Choice::Grass(match g.settings.grass {
             Grass::Cards => Grass::Dense,
-            // травинки по одной ещё не перенесены
-            Grass::Dense | Grass::Full => Grass::Cards,
+            Grass::Dense => Grass::Full,
+            Grass::Full => Grass::Cards,
         }));
     }
     if hit(KeyCode::Escape) || button(GamepadButton::Start) {

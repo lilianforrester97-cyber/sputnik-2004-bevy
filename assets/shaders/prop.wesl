@@ -1,6 +1,7 @@
 // предметы и деревья: плоские грани, цвет в вершинах, один материал на весь мир
 // check: VIEW_PROJECTION_PERSPECTIVE
 // check: VIEW_PROJECTION_PERSPECTIVE, MELT_NEAR
+// check: VIEW_PROJECTION_PERSPECTIVE, GRASS
 // check: VIEW_PROJECTION_PERSPECTIVE, MELT_FAR, FAR_FORM
 import super::prop_shape::{Vertex, place, melted};
 import super::world::{W, sst, ign, pn, air, sky_grad, cloud_shade, paint, snowy, distant};
@@ -79,6 +80,8 @@ fn fragment(i: Out) -> @location(0) vec4f {
         }
     }
 }
+@if(GRASS)
+    snow = .75;
     c = paint(c, i.local.xyz, brush, D);
     c = snowy(c, face, p, snow);
     c *= 1. - W.wet * wet * .36;

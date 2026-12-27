@@ -41,13 +41,13 @@ impl Plugin for LookPlugin {
 #[derive(Resource, Clone)]
 pub struct Looks {
     pub world: Handle<ShaderBuffer>,
-    pub props: [Handle<PropLook>; 4],
+    pub props: [Handle<PropLook>; 5],
 }
 
 fn prepare(mut commands: Commands, baked: Res<Baked>, mut buffers: ResMut<Assets<ShaderBuffer>>, mut images: ResMut<Assets<Image>>, mut props: ResMut<Assets<PropLook>>) {
     let world = buffers.add(ShaderBuffer::from(vec![[0.0f32; 4]; crate::light::ROWS]));
     let tiles = images.add(tree_tiles(&baked.assets));
-    let props = [Form::Solid, Form::Near, Form::Far, Form::FarSolid].map(|form| props.add(PropLook { world: world.clone(), tiles: tiles.clone(), form }));
+    let props = [Form::Solid, Form::Near, Form::Far, Form::FarSolid, Form::Grass].map(|form| props.add(PropLook { world: world.clone(), tiles: tiles.clone(), form }));
     commands.insert_resource(Looks { world, props });
 }
 
@@ -79,6 +79,8 @@ pub enum Form {
     Far,
     /// лёгкая форма между этими полосами
     FarSolid,
+    /// травинки: гнутся, к краю радиуса сжимаются
+    Grass,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
@@ -119,6 +121,7 @@ impl Material for PropLook {
             Form::Near => &["MELT_NEAR"],
             Form::Far => &["MELT_FAR", "FAR_FORM"],
             Form::FarSolid => &["FAR_FORM"],
+            Form::Grass => &["GRASS"],
         };
         shape(d, layout, &[glb::POS16, glb::COLOR8, glb::AX, glb::AU], defs, None)
     }
